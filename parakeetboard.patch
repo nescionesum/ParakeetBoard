@@ -1,9 +1,9 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..2701e1151
+index 000000000..5eca22e35
 --- /dev/null
 +++ b/PARAKEETBOARD.md
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,58 @@
 +# ParakeetBoard
 +
 +Personal, non-commercial fork of FUTO Keyboard that adds NVIDIA Parakeet voice input
@@ -30,6 +30,8 @@ index 000000000..2701e1151
 +- New launcher icon (parakeet on a space bar). FUTO links, email, payment prompts and the
 +  "explore online" / theme store download links removed; user-visible "FUTO Keyboard" text
 +  renamed to ParakeetBoard. Credits notes the fork.
++- "Kavya Theme" (`theme/presets/Kavya.kt`): near-black background, warm grey letter keys,
++  darker function keys. Swipe trail falls back to the label color when primary is near-black.
 +
 +## Models
 +
@@ -2305,14 +2307,15 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..032f82061
+index 000000000..006793e87
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,6 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
 +    <string name="parakeetboard_fork_notice" translatable="false">ParakeetBoard is a fork of FUTO Keyboard, modified by nescionesum.</string>
++    <string name="theme_kavya" translatable="false">Kavya Theme</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..2e05cd348 100644
@@ -2358,6 +2361,31 @@ index a515d6561..2e05cd348 100644
      <string name="setup_switch_input_methods">Switch Input Methods</string>
  
      <!-- Credits menu -->
+diff --git a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt b/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
+index 6af2ba284..21fc07710 100644
+--- a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
++++ b/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
+@@ -17,6 +17,7 @@ import androidx.annotation.ColorInt
+ import androidx.appcompat.content.res.AppCompatResources
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.compositeOver
++import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.graphics.toArgb
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+@@ -367,8 +368,10 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
+         colors[R.styleable.Keyboard_Key_keyShiftedLetterHintInactivatedColor] = onKeyColorHalf
+         colors[R.styleable.Keyboard_Key_keyShiftedLetterHintActivatedColor] = onKeyColorHalf
+         colors[R.styleable.MainKeyboardView_languageOnSpacebarTextColor] = onKeyColorHalf
+-        colors[R.styleable.MainKeyboardView_gestureTrailColor] = primary
+-        colors[R.styleable.MainKeyboardView_slidingKeyInputPreviewColor] = primary
++        // ParakeetBoard: a near-black primary (Kavya Theme enter key) would hide the swipe trail.
++        val trailColor = if(colorScheme.primary.luminance() < 0.05f) onKeyColor else primary
++        colors[R.styleable.MainKeyboardView_gestureTrailColor] = trailColor
++        colors[R.styleable.MainKeyboardView_slidingKeyInputPreviewColor] = trailColor
+ 
+         addIcon(KeyboardIconsSet.NAME_SHIFT_KEY, R.drawable.shift, onKeyColor)
+         addIcon(KeyboardIconsSet.NAME_SHIFT_KEY_SHIFTED, R.drawable.shiftshifted, onKeyColor)
 diff --git a/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt b/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt
 index a65f0f7c9..589203952 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt
@@ -2829,6 +2857,106 @@ index 29ac80332..c2904c030 100644
          //if(!systemVoiceInput.value) {
          userSettingToggleDataStore(
              title = R.string.voice_input_settings_indication_sounds,
+diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt b/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
+index 35528ed5f..2bf1a97d6 100644
+--- a/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
++++ b/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
+@@ -27,6 +27,7 @@ import org.futo.inputmethod.latin.uix.theme.presets.Sunflower
+ import org.futo.inputmethod.latin.uix.theme.presets.VoiceInputTheme
+ import org.futo.inputmethod.latin.uix.theme.presets.DevTheme
+ import org.futo.inputmethod.latin.uix.theme.presets.HighContrastYellow
++import org.futo.inputmethod.latin.uix.theme.presets.Kavya
+ 
+ data class ThemeOption(
+     val dynamic: Boolean,
+@@ -37,6 +38,7 @@ data class ThemeOption(
+ )
+ 
+ val ThemeOptions = mapOf(
++    Kavya.key to Kavya,
+     DefaultDarkScheme.key to DefaultDarkScheme,
+     DefaultLightScheme.key to DefaultLightScheme,
+ 
+diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/presets/Kavya.kt b/java/src/org/futo/inputmethod/latin/uix/theme/presets/Kavya.kt
+new file mode 100644
+index 000000000..a8ad10081
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/theme/presets/Kavya.kt
+@@ -0,0 +1,74 @@
++package org.futo.inputmethod.latin.uix.theme.presets
++
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.tooling.preview.Preview
++import org.futo.inputmethod.latin.R
++import org.futo.inputmethod.latin.uix.extendedDarkColorScheme
++import org.futo.inputmethod.latin.uix.theme.AdvancedThemeOptions
++import org.futo.inputmethod.latin.uix.theme.ThemeOption
++import org.futo.inputmethod.latin.uix.theme.selector.ThemePreview
++
++// ParakeetBoard: "Kavya Theme". Near-black background, warm dark grey letter keys,
++// darker function keys (shift, backspace, symbols, enter) and white labels.
++private val letterKey = Color(0xFF38302E)
++private val functionKey = Color(0xFF201B18)
++private val label = Color(0xFFF7F2EF)
++private val background = Color(0xFF0A0A0A)
++
++private val kavyaScheme = extendedDarkColorScheme(
++    primary = functionKey, // enter key background
++    onPrimary = label,
++    primaryContainer = Color(0xFF4A403D),
++    onPrimaryContainer = label,
++    secondary = Color(0xFF5E5350), // shift when locked
++    onSecondary = label,
++    secondaryContainer = Color(0xFF4A403D),
++    onSecondaryContainer = label,
++    tertiary = Color(0xFFD9CFCB),
++    onTertiary = Color(0xFF2A2422),
++    tertiaryContainer = Color(0xFF4A403D),
++    onTertiaryContainer = label,
++    error = Color(0xFFFF8A80),
++    onError = Color(0xFF3A0B07),
++    errorContainer = Color(0xFF8C1D18),
++    onErrorContainer = Color(0xFFFFDAD6),
++    outline = Color(0xFF8C827E),
++    outlineVariant = Color(0xFF3E3A37),
++    surface = background,
++    onSurface = label,
++    onSurfaceVariant = Color(0xFFA89F9B),
++    surfaceContainerHighest = Color(0xFF2A2422),
++    shadow = Color.Black.copy(alpha = 0.7f),
++    keyboardSurface = background,
++    keyboardSurfaceDim = functionKey,
++    keyboardContainer = letterKey,
++    keyboardContainerVariant = functionKey,
++    onKeyboardContainer = label,
++    keyboardPress = Color(0xFF4A403D),
++    keyboardFade0 = background,
++    keyboardFade1 = background,
++    primaryTransparent = Color(0xFF8C827E).copy(alpha = 0.3f),
++    onSurfaceTransparent = label.copy(alpha = 0.1f),
++    keyboardContainerPressed = Color(0xFF5E5350),
++    onKeyboardContainerPressed = label,
++    navigationBarColor = background,
++).let {
++    // Keys always drawn with backgrounds, regardless of the "key borders" setting.
++    it.copy(extended = it.extended.copy(advancedThemeOptions = AdvancedThemeOptions(keyBorders = true)))
++}
++
++val Kavya = ThemeOption(
++    dynamic = false,
++    key = "Kavya",
++    name = R.string.theme_kavya,
++    available = { true }
++) {
++    kavyaScheme
++}
++
++@Composable
++@Preview
++private fun PreviewTheme() {
++    ThemePreview(Kavya)
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/selector/ThemePicker.kt b/java/src/org/futo/inputmethod/latin/uix/theme/selector/ThemePicker.kt
 index 1bef3abdb..7246256c9 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/theme/selector/ThemePicker.kt
