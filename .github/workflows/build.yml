@@ -1,0 +1,95 @@
+name: Build ParakeetBoard
+
+# Builds the APK in GitHub's cloud and attaches it to a GitHub Release.
+# Obtainium watches the Releases page and offers each new APK as an update.
+#
+# Start a build: push a tag like v0.1.1, or use "Run workflow" on the Actions tab
+# (manual runs upload the APK as a workflow artifact but do not make a Release).
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # FUTO Keyboard commit the patch was written against (Dec 2, 2026).
+  FUTO_COMMIT: e9f169b2b9cb613572224c62608de280b47c55d2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out this repo
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Fetch FUTO Keyboard source
+        run: |
+          git clone --filter=blob:none https://github.com/futo-org/android-keyboard.git futo
+          cd futo
+          git checkout "$FUTO_COMMIT"
+          git submodule update --init --recursive
+
+      - name: Apply ParakeetBoard patch
+        working-directory: futo
+        run: git apply ../parakeetboard.patch
+
+      - name: Set up signing key
+        working-directory: futo
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Missing KEYSTORE_B64 secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > release.p12
+          cat > keystore.properties <<EOF
+          storeFile=release.p12
+          storePassword=parakeetboard
+          keyAlias=parakeetboard
+          keyPassword=parakeetboard
+          EOF
+
+      - name: Build APK
+        working-directory: futo
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.run_number) }}
+          BRANCH_NAME: parakeetboard
+        run: ./gradlew --no-daemon assembleStableRelease
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          APK=$(ls futo/build/outputs/apk/stable/release/*.apk | head -n1)
+          cp "$APK" "out/ParakeetBoard-${{ github.ref_type == 'tag' && github.ref_name || github.run_number }}.apk"
+          ls -la out
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParakeetBoard-apk
+          path: out/*.apk
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          generate_release_notes: true
