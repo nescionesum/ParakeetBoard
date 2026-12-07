@@ -1,6 +1,6 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..5a4666dd3
+index 000000000..5b715a219
 --- /dev/null
 +++ b/PARAKEETBOARD.md
 @@ -0,0 +1,55 @@
@@ -27,8 +27,8 @@ index 000000000..5a4666dd3
 +- Settings > Voice Input: model list with Download / Pause / Delete and a selector.
 +- `AndroidManifest.xml`: adds `INTERNET` (only used for model downloads).
 +- Package id `org.parakeetboard.keyboard`, app name ParakeetBoard, FUTO update checks off.
-+- New launcher icon (parakeet on a space bar); FUTO community links removed from Help & Feedback;
-+  "modified by" notice in Help & Feedback and Credits.
++- New launcher icon (parakeet on a space bar); FUTO links and email removed from Help &
++  Feedback; user-visible "FUTO Keyboard" text renamed to ParakeetBoard (payment screens excepted).
 +
 +## Models
 +
@@ -2288,16 +2288,74 @@ index 1134427ab..53a6680d9 100644
 +    <string name="android_spell_checker_settings">ParakeetBoard Spell Checker Settings</string>
  </resources>
 \ No newline at end of file
+diff --git a/java/res/values/strings-crash-reporting.xml b/java/res/values/strings-crash-reporting.xml
+index 0221813d1..9aeddc58f 100644
+--- a/java/res/values/strings-crash-reporting.xml
++++ b/java/res/values/strings-crash-reporting.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="crashed_text_email">FUTO Keyboard has crashed! Please email us a report to help us fix this (keyboard@futo.org)</string>
+-    <string name="crashed_text">FUTO Keyboard has crashed! Please send a report to help us fix this.</string>
++    <string name="crashed_text_email">ParakeetBoard has crashed.</string>
++    <string name="crashed_text">ParakeetBoard has crashed.</string>
+     <string name="crashed_title">Crash Reporter</string>
+ 
+     <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..ee50790b9
+index 000000000..8a6b22ea7
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
 @@ -0,0 +1,4 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
-+    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard is a personal build of FUTO Keyboard, modified by nescionesum. Not affiliated with or endorsed by FUTO.</string>
++    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
 +</resources>
+diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
+index a515d6561..2e05cd348 100644
+--- a/java/res/values/strings-uix.xml
++++ b/java/res/values/strings-uix.xml
+@@ -155,7 +155,7 @@
+     <string name="theme_catppuccin_mocha">Catppuccin Mocha</string>
+     <string name="theme_classic_dark">AOSP Material Dark</string>
+     <string name="theme_classic_light">AOSP Material Light</string>
+-    <string name="theme_vi">FUTO VI Theme</string>
++    <string name="theme_vi">VI Theme</string>
+     <string name="theme_deepsea_dark">Deep Sea Dark</string>
+     <string name="theme_deepsea_light">Deep Sea Light</string>
+     <string name="theme_emerald">Emerald</string>
+@@ -366,7 +366,7 @@
+     <string name="resource_importer_select_language">Select the language to import for:</string>
+     <string name="resource_importer_warning_language_missing">This file appears to be intended for a language (%1$s) which is not enabled in settings</string>
+     <string name="resource_importer_warning_cfg_backup_is_destructive2">Are you sure you want to import this configuration backup? This will replace all of your settings, personal dictionary (system-wide), learned dictionary words, any imported resources, and more. If you’re unsure, make another backup before this.</string>
+-    <string name="resource_importer_warning_cfg_backup_newer_version">This configuration backup was created by a newer version of FUTO Keyboard, and it might not import properly. Try updating FUTO Keyboard first.</string>
++    <string name="resource_importer_warning_cfg_backup_newer_version">This configuration backup was created by a newer version of ParakeetBoard, and it might not import properly. Try updating FUTO Keyboard first.</string>
+ 
+     <string name="settings_export_configuration_title">Settings Backup</string>
+     <string name="settings_export_configuration">Export configuration</string>
+@@ -517,7 +517,7 @@
+     <string name="theme_settings_custom_theme_delete_cancel">Cancel</string>
+     <string name="theme_settings_add_new_theme">Add new theme</string>
+     <string name="theme_settings_add_new_theme_question">Create a new theme from a picture, or add a downloaded ZIP theme?</string>
+-    <string name="theme_settings_warning_newer_version">This theme may require a newer version of FUTO Keyboard than the one you have. If you\'re a theme developer, check the error log below.</string>
++    <string name="theme_settings_warning_newer_version">This theme may require a newer version of ParakeetBoard than the one you have. If you\'re a theme developer, check the error log below.</string>
+     <string name="theme_settings_visit_theme_store">Explore themes online</string>
+ 
+     <!-- Theme customizer -->
+@@ -645,10 +645,10 @@
+     <string name="setup_step_1">Setup - Step 1</string>
+     <string name="setup_step_2">Setup - Step 2</string>
+     <string name="setup_step_3">Setup - Step 3</string>
+-    <string name="setup_welcome_text">Welcome to FUTO Keyboard! It\'s still being developed so it may lack certain features or languages. We appreciate your patience and understanding.\n\nTo get started, enable FUTO Keyboard as an input method.</string>
++    <string name="setup_welcome_text">Welcome to ParakeetBoard! It\'s still being developed so it may lack certain features or languages. We appreciate your patience and understanding.\n\nTo get started, enable FUTO Keyboard as an input method.</string>
+     <string name="setup_open_input_settings">Open Input Method Settings</string>
+     <string name="setup_warning_multiple_versions">Warning: You seem to have both Play Store and Standalone versions installed, we only recommend installing one</string>
+-    <string name="setup_active_input_method">Please select FUTO Keyboard as your active input method.</string>
++    <string name="setup_active_input_method">Please select ParakeetBoard as your active input method.</string>
+     <string name="setup_switch_input_methods">Switch Input Methods</string>
+ 
+     <!-- Credits menu -->
 diff --git a/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt b/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt
 index a65f0f7c9..589203952 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt
@@ -2363,6 +2421,19 @@ index ef230eecb..292b9fdca 100644
 +    key = stringPreferencesKey("parakeetboard_sherpa_model_id"),
 +    default = "parakeet-v2"
 +)
+diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt b/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt
+index 02c53b9dd..9a2f766ad 100644
+--- a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt
++++ b/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt
+@@ -24,7 +24,7 @@ fun SetupOrMain(inputMethodEnabled: Boolean, inputMethodSelected: Boolean, doubl
+             AccessibilityUtils.init(context)
+             if(AccessibilityUtils.getInstance().isAccessibilityEnabled) {
+                 AccessibilityUtils.getInstance()
+-                    .announceForAccessibility(view, "FUTO Keyboard has been activated")
++                    .announceForAccessibility(view, "ParakeetBoard has been activated")
+             }
+         }
+     }
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Credits.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Credits.kt
 index 06b9ef06b..12667202c 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Credits.kt
@@ -2380,11 +2451,27 @@ index 06b9ef06b..12667202c 100644
                  stringResource(R.string.credits_menu_header_text),
                  style = Typography.Body.RegularMl
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt
-index 986ebbbbe..a3ae847f6 100644
+index 986ebbbbe..f728d3f8f 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt
-@@ -88,47 +88,10 @@ val HelpMenu = UserSettingsMenu(
-                 ))
+@@ -21,8 +21,6 @@ import org.futo.inputmethod.latin.uix.settings.Tip
+ import org.futo.inputmethod.latin.uix.settings.UserSetting
+ import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
+ import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
+-import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
+-import org.futo.inputmethod.updates.openURI
+ 
+ internal fun Context.copyToClipboard(text: CharSequence, label: String = "Copied Text") {
+     val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+@@ -82,60 +80,8 @@ val HelpMenu = UserSettingsMenu(
+             )
+         },
+         userSettingDecorationOnly {
+-            Tip(stringResource(
+-                    R.string.help_menu_version_tip,
+-                    BuildConfig.VERSION_NAME
+-                ))
++            Tip(stringResource(R.string.parakeetboard_modified_by))
          },
  
 -        userSettingNavigationItem(
@@ -2395,10 +2482,7 @@ index 986ebbbbe..a3ae847f6 100644
 -                nav.context.openURI("https://futo.tech/")
 -            }
 -        ).copy(searchTags = R.string.help_menu_website_tags),
-+        userSettingDecorationOnly {
-+            Tip(stringResource(R.string.parakeetboard_modified_by))
-+        },
- 
+-
 -        userSettingNavigationItem(
 -            title = R.string.help_menu_documentation,
 -            subtitle = R.string.help_menu_documentation_subtitle,
@@ -2431,12 +2515,20 @@ index 986ebbbbe..a3ae847f6 100644
 -                nav.context.openURI("https://github.com/futo-org/android-keyboard/issues")
 -            }
 -        ),
-         userSettingNavigationItem(
-             title = R.string.help_menu_email,
-             subtitle = R.string.help_menu_email_subtitle,
+-        userSettingNavigationItem(
+-            title = R.string.help_menu_email,
+-            subtitle = R.string.help_menu_email_subtitle,
+-            style = NavigationItemStyle.Mail,
+-            navigate = { nav ->
+-                nav.context.openURI("mailto:keyboard@futo.org")
+-            }
+-        ).copy(searchTags = R.string.help_menu_email_tags),
+     )
+ )
+\ No newline at end of file
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/SherpaModels.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/SherpaModels.kt
 new file mode 100644
-index 000000000..7a6bd2575
+index 000000000..950f9f04f
 --- /dev/null
 +++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/SherpaModels.kt
 @@ -0,0 +1,145 @@
@@ -2489,12 +2581,12 @@ index 000000000..7a6bd2575
 +        "ParakeetBoard downloads models directly from Hugging Face (pinned versions, checked " +
 +            "by SHA-256). Only model files are downloaded; audio never leaves the phone. " +
 +            "On GrapheneOS you can revoke this app's Network permission once your model is downloaded. " +
-+            "If the chosen model does not support the current keyboard language, FUTO Whisper is used."
++            "If the chosen model does not support the current keyboard language, the built-in Whisper is used."
 +    )
 +
 +    SettingItem(
-+        title = "FUTO Whisper (built-in)",
-+        subtitle = "Original FUTO Keyboard voice models",
++        title = "Whisper (built-in)",
++        subtitle = "whisper.cpp models from the Languages page",
 +        onClick = { selected.setValue("") },
 +        icon = { RadioButton(selected = selected.value.isEmpty(), onClick = { selected.setValue("") }) },
 +    ) {}
