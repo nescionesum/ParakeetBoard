@@ -3,12 +3,15 @@ name: Build ParakeetBoard
 # Builds the APK in GitHub's cloud and attaches it to a GitHub Release.
 # Obtainium watches the Releases page and offers each new APK as an update.
 #
-# Start a build: push a tag like v0.1.1, or use "Run workflow" on the Actions tab
-# (manual runs upload the APK as a workflow artifact but do not make a Release).
+# A build starts whenever the patch or this workflow changes on main, or manually from
+# "Run workflow" on the Actions tab. Every successful build becomes Release v0.1.<run>.
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths:
+      - parakeetboard.patch
+      - .github/workflows/build.yml
   workflow_dispatch:
 
 permissions:
@@ -17,6 +20,7 @@ permissions:
 env:
   # FUTO Keyboard commit the patch was written against (Dec 2, 2026).
   FUTO_COMMIT: e9f169b2b9cb613572224c62608de280b47c55d2
+  RELEASE_TAG: v0.1.${{ github.run_number }}
 
 jobs:
   build:
@@ -70,7 +74,7 @@ jobs:
         working-directory: futo
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.run_number) }}
+          VERSION_NAME: 0.1.${{ github.run_number }}
           BRANCH_NAME: parakeetboard
         run: ./gradlew --no-daemon assembleStableRelease
 
@@ -78,7 +82,7 @@ jobs:
         run: |
           mkdir -p out
           APK=$(ls futo/build/outputs/apk/stable/release/*.apk | head -n1)
-          cp "$APK" "out/ParakeetBoard-${{ github.ref_type == 'tag' && github.ref_name || github.run_number }}.apk"
+          cp "$APK" "out/ParakeetBoard-$RELEASE_TAG.apk"
           ls -la out
 
       - name: Upload build artifact
@@ -88,8 +92,10 @@ jobs:
           path: out/*.apk
 
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: ParakeetBoard ${{ env.RELEASE_TAG }}
           files: out/*.apk
           generate_release_notes: true

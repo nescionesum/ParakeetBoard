@@ -14,8 +14,9 @@ Add this repo's URL in Obtainium. It picks up the APK from the latest Release.
 
 ## Making a new build
 
-Push a tag such as `v0.1.1`. The Actions tab shows progress; the APK appears under
-Releases when it finishes (roughly 20 to 40 minutes).
+Any change to `parakeetboard.patch` pushed to `main` starts a build (or use
+"Run workflow" on the Actions tab). The Actions tab shows progress; the APK appears
+under Releases as `v0.1.<run number>` when it finishes (roughly 20 to 40 minutes).
 
 ## Signing
 
