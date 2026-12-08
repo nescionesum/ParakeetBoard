@@ -3884,6 +3884,21 @@ index 1bef3abdb..7246256c9 100644
                  item(span = { GridItemSpan(maxCurrentLineSpan) }) { }
                  item(span = { GridItemSpan(maxCurrentLineSpan) }) {
                      ScreenTitle(stringResource(R.string.theme_settings_default_themes))
+diff --git a/java/src/org/futo/inputmethod/v2keyboard/Keyboard.kt b/java/src/org/futo/inputmethod/v2keyboard/Keyboard.kt
+index 51eac535f..d85037cce 100644
+--- a/java/src/org/futo/inputmethod/v2keyboard/Keyboard.kt
++++ b/java/src/org/futo/inputmethod/v2keyboard/Keyboard.kt
+@@ -133,8 +133,9 @@ val DefaultNumberRowClassic = Row(
+ val DefaultBottomRow = Row(
+     bottom = listOf(
+         TemplateSymbolsKey,
+-        ContextualKey(fallbackKey = BaseKey(",")),
++        // ParakeetBoard: action key before comma, so it is not next to the space bar.
+         TemplateActionKey,
++        ContextualKey(fallbackKey = BaseKey(",")),
+         TemplateSpaceKey,
+         TemplateOptionalZWNJKey,
+         TemplatePeriodKey,
 diff --git a/proguard-rules.pro b/proguard-rules.pro
 index a711254bf..66ff155cc 100644
 --- a/proguard-rules.pro
