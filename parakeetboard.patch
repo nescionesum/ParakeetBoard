@@ -1,9 +1,9 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..5eca22e35
+index 000000000..b282acddc
 --- /dev/null
 +++ b/PARAKEETBOARD.md
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,70 @@
 +# ParakeetBoard
 +
 +Personal, non-commercial fork of FUTO Keyboard that adds NVIDIA Parakeet voice input
@@ -30,6 +30,15 @@ index 000000000..5eca22e35
 +- New launcher icon (parakeet on a space bar). FUTO links, email, payment prompts and the
 +  "explore online" / theme store download links removed; user-visible "FUTO Keyboard" text
 +  renamed to ParakeetBoard. Credits notes the fork.
++- LLM Cleanup action (`uix/actions/llm/`): sends the selection (or the whole field) plus a
++  saved prompt to your own OpenAI-compatible server (llama.cpp `llama-server`, vLLM, Ollama,
++  LM Studio) and shows the reply for Accept / Retry / Reject before replacing the text.
++  Never automatic; the window shows the host and character count before and during sending.
++  Off by default. Settings > Actions > LLM Cleanup: server URL, optional API key and model,
++  Require VPN (default on), timeout, temperature, saved prompts, Test connection.
++  Blocked in password and incognito fields and while the device is locked.
++  Manifest: `usesCleartextTraffic="true"` (plain HTTP to a LAN server inside the VPN) and
++  `ACCESS_NETWORK_STATE` (to check that a VPN is up; FUTO removes it by default).
 +- "Kavya Theme" (`theme/presets/Kavya.kt`): near-black background, warm grey letter keys,
 +  darker function keys. Swipe trail falls back to the label color when primary is near-black.
 +
@@ -60,6 +69,9 @@ index 000000000..5eca22e35
 +- No live partial text while speaking with Parakeet; text appears after you stop.
 +- Personal dictionary glossary and "suppress symbols" only affect FUTO Whisper.
 +- sherpa Whisper models always auto-detect language.
++- LLM Cleanup: "Require VPN" checks that some VPN is up, not which one. Text over 12,000
++  characters is refused; some apps return less text than the field holds, so select the
++  part you want when in doubt. The API key is stored unencrypted in app-private storage.
 +- Downloads run inside the keyboard process. If Android kills it, tap Download again;
 +  it resumes from where it stopped.
 diff --git a/build-parakeetboard.sh b/build-parakeetboard.sh
@@ -170,7 +182,7 @@ index b569e2d6b..21ce2861f 100644
              buildConfigField "String", "BRANCH", "\"${getBranch()}\""
  
 diff --git a/java/AndroidManifest.xml b/java/AndroidManifest.xml
-index db1ed1a0c..1a99f3407 100644
+index db1ed1a0c..798745627 100644
 --- a/java/AndroidManifest.xml
 +++ b/java/AndroidManifest.xml
 @@ -17,6 +17,8 @@
@@ -182,6 +194,19 @@ index db1ed1a0c..1a99f3407 100644
      <!--<uses-permission android:name="android.permission.READ_PROFILE"/>--> <!-- ? -->
      <uses-permission android:name="android.permission.READ_USER_DICTIONARY"/>
      <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+@@ -33,9 +35,11 @@
+     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"
+         android:minSdkVersion="33" />
+ 
+-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
++    <!-- ParakeetBoard: LLM Cleanup checks whether a VPN is active before sending text -->
++    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+ 
+     <application android:label="@string/english_ime_name"
++         android:usesCleartextTraffic="true"
+          android:icon="@mipmap/ic_launcher"
+          android:roundIcon="@mipmap/ic_launcher_round"
+          android:supportsRtl="true"
 diff --git a/java/res/drawable/ic_launcher_foreground.xml b/java/res/drawable/ic_launcher_foreground.xml
 index ff7b15db0..9ecb5c28e 100644
 --- a/java/res/drawable/ic_launcher_foreground.xml
@@ -274,6 +299,34 @@ index ff7b15db0..9ecb5c28e 100644
 +        android:pathData="M51,70 L50,77 L52.4,77 L53.4,71 Z M57,72 L57,77 L59.4,77 L59.6,72.6 Z"/>
    </group>
  </vector>
+diff --git a/java/res/drawable/llm_cleanup.xml b/java/res/drawable/llm_cleanup.xml
+new file mode 100644
+index 000000000..503dd50d3
+--- /dev/null
++++ b/java/res/drawable/llm_cleanup.xml
+@@ -0,0 +1,22 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Magic wand with sparkles (LLM Cleanup action) -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++  <path
++      android:pathData="M3,21L14,10M12,8l4,4"
++      android:strokeLineJoin="round"
++      android:strokeWidth="2"
++      android:fillColor="#00000000"
++      android:strokeColor="#ffffff"
++      android:strokeLineCap="round"/>
++  <path
++      android:pathData="M18,2v4M16,4h4M21,9v2M20,10h2M9,2v2M8,3h2"
++      android:strokeLineJoin="round"
++      android:strokeWidth="1.6"
++      android:fillColor="#00000000"
++      android:strokeColor="#ffffff"
++      android:strokeLineCap="round"/>
++</vector>
 diff --git a/java/res/mipmap-hdpi/ic_launcher.png b/java/res/mipmap-hdpi/ic_launcher.png
 index 08f32206d84a4a24ceace410ac49264400a20146..919cf32305bbdbb63fd0a7f99deb6e55df2e45a8 100644
 GIT binary patch
@@ -2307,15 +2360,24 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..006793e87
+index 000000000..fb468a00b
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,15 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
 +    <string name="parakeetboard_fork_notice" translatable="false">ParakeetBoard is a fork of FUTO Keyboard, modified by nescionesum.</string>
 +    <string name="theme_kavya" translatable="false">Kavya Theme</string>
++    <string name="action_llm_cleanup_title" translatable="false">LLM Cleanup</string>
++    <string name="action_llm_cleanup_settings_title" translatable="false">LLM Cleanup</string>
++    <string name="action_llm_cleanup_enable" translatable="false">Enable LLM Cleanup</string>
++    <string name="action_llm_cleanup_server" translatable="false">Server</string>
++    <string name="action_llm_cleanup_require_vpn" translatable="false">Require VPN</string>
++    <string name="action_llm_cleanup_require_vpn_subtitle" translatable="false">Refuse to send text unless a VPN is active</string>
++    <string name="action_llm_cleanup_timeout" translatable="false">Timeout</string>
++    <string name="action_llm_cleanup_temperature" translatable="false">Temperature</string>
++    <string name="action_llm_cleanup_prompts" translatable="false">Saved prompts</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..2e05cd348 100644
@@ -2451,6 +2513,26 @@ index ef230eecb..292b9fdca 100644
 +    key = stringPreferencesKey("parakeetboard_sherpa_model_id"),
 +    default = "parakeet-v2"
 +)
+diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt b/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
+index 75f2f974d..85a8f56c9 100644
+--- a/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
++++ b/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
+@@ -15,6 +15,7 @@ import org.futo.inputmethod.latin.uix.SettingsKey
+ import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
+ import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardHistoryAction
+ import org.futo.inputmethod.latin.uix.actions.fonttyper.FontTyperAction
++import org.futo.inputmethod.latin.uix.actions.llm.LlmCleanupAction
+ import org.futo.inputmethod.latin.uix.getSetting
+ import org.futo.inputmethod.latin.uix.setSettingBlocking
+ 
+@@ -43,6 +44,7 @@ val AllActionsMap = mapOf(
+     "left" to ArrowLeftAction,
+     "right" to ArrowRightAction,
+     "font_typer" to FontTyperAction,
++    "llm_cleanup" to LlmCleanupAction,
+ )
+ 
+ val ActionToId = AllActionsMap.entries.associate { it.value to it.key }
 diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt b/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt
 index b518539e3..674296faa 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt
@@ -2474,6 +2556,836 @@ index b518539e3..674296faa 100644
          Text(
              stringResource(
                  R.string.action_voice_input_no_model_for_language_x_installed,
+diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupAction.kt b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupAction.kt
+new file mode 100644
+index 000000000..9e22fda69
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupAction.kt
+@@ -0,0 +1,285 @@
++package org.futo.inputmethod.latin.uix.actions.llm
++
++import android.view.inputmethod.EditorInfo
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.Button
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.launch
++import org.futo.inputmethod.latin.R
++import org.futo.inputmethod.latin.uix.Action
++import org.futo.inputmethod.latin.uix.ActionWindow
++import org.futo.inputmethod.latin.uix.CloseResult
++import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
++import org.futo.inputmethod.latin.uix.getSetting
++import org.futo.inputmethod.latin.uix.settings.SettingsActivity
++import org.futo.inputmethod.latin.utils.InputTypeUtils
++
++private const val MAX_CHARS = 12_000
++
++private enum class TargetMode { Selection, WholeField }
++
++/** Snapshot of the text that will be sent, used to verify nothing changed before replacing. */
++private data class TextTarget(
++    val mode: TargetMode,
++    val before: String,
++    val after: String,
++    val selected: String,
++) {
++    val text: String get() = if (mode == TargetMode.Selection) selected else before + after
++}
++
++private sealed class CleanupState {
++    data class Error(val message: String, val showSettings: Boolean = false) : CleanupState()
++    data class Choose(val target: TextTarget, val prompts: List<String>, val defaultIdx: Int, val host: String) : CleanupState()
++    data class Sending(val target: TextTarget, val prompt: String, val host: String) : CleanupState()
++    data class Preview(val target: TextTarget, val prompt: String, val result: String) : CleanupState()
++}
++
++private fun captureTarget(manager: KeyboardManagerForAction): Result<TextTarget> {
++    val ime = manager.getLatinIMEForDebug()
++    val ic = ime.currentInputConnection ?: return Result.failure(LlmException("No text field is active."))
++    val ei: EditorInfo? = ime.currentInputEditorInfo
++    if (ei != null) {
++        if (InputTypeUtils.isPasswordInputType(ei.inputType) || InputTypeUtils.isVisiblePasswordInputType(ei.inputType)) {
++            return Result.failure(LlmException("Disabled in password fields."))
++        }
++        if (ei.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) {
++            return Result.failure(LlmException("Disabled in incognito fields."))
++        }
++    }
++
++    val selected = ic.getSelectedText(0)?.toString() ?: ""
++    if (selected.isNotEmpty()) {
++        if (selected.length > MAX_CHARS) return Result.failure(LlmException("Selection is too long (over $MAX_CHARS characters)."))
++        return Result.success(TextTarget(TargetMode.Selection, "", "", selected))
++    }
++
++    val before = ic.getTextBeforeCursor(MAX_CHARS + 1, 0)?.toString() ?: ""
++    val after = ic.getTextAfterCursor(MAX_CHARS + 1, 0)?.toString() ?: ""
++    if (before.length + after.length > MAX_CHARS) {
++        return Result.failure(LlmException("Text is too long (over $MAX_CHARS characters). Select part of it first."))
++    }
++    if ((before + after).isBlank()) return Result.failure(LlmException("Text field is empty."))
++    return Result.success(TextTarget(TargetMode.WholeField, before, after, ""))
++}
++
++/** Returns null on success, or an error message. */
++private fun applyReplacement(manager: KeyboardManagerForAction, target: TextTarget, newText: String): String? {
++    val ime = manager.getLatinIMEForDebug()
++    val ic = ime.currentInputConnection ?: return "Text field is no longer active."
++
++    // The transaction pauses the normal typing engine (finishing any composing word) so it
++    // does not fight the edit; cancel() hands control back to it.
++    val txn = manager.createInputTransaction()
++    try {
++        when (target.mode) {
++            TargetMode.Selection -> {
++                val cur = ic.getSelectedText(0)?.toString() ?: ""
++                if (cur != target.selected) return "Selection changed. Nothing was replaced."
++                ic.beginBatchEdit()
++                ic.commitText(newText, 1)
++                ic.endBatchEdit()
++            }
++            TargetMode.WholeField -> {
++                val b = ic.getTextBeforeCursor(MAX_CHARS + 1, 0)?.toString() ?: ""
++                val a = ic.getTextAfterCursor(MAX_CHARS + 1, 0)?.toString() ?: ""
++                if (b != target.before || a != target.after) return "Text changed. Nothing was replaced."
++                ic.beginBatchEdit()
++                ic.deleteSurroundingText(target.before.length, target.after.length)
++                ic.commitText(newText, 1)
++                ic.endBatchEdit()
++            }
++        }
++        return null
++    } finally {
++        txn.cancel()
++    }
++}
++
++private class LlmCleanupWindow(val manager: KeyboardManagerForAction) : ActionWindow() {
++    private val context = manager.getContext()
++    private val state = mutableStateOf<CleanupState>(initialState())
++    private var job: Job? = null
++
++    private fun initialState(): CleanupState {
++        if (manager.isDeviceLocked()) return CleanupState.Error("Unlock the device first.")
++        if (!context.getSetting(LlmCleanupEnabled)) {
++            return CleanupState.Error("LLM Cleanup is turned off.", showSettings = true)
++        }
++        val config = LlmConfig.fromSettings(context)
++        if (config.baseUrl.isEmpty()) return CleanupState.Error("No server URL set.", showSettings = true)
++        val target = captureTarget(manager).getOrElse { return CleanupState.Error(it.message ?: "Error") }
++        val prompts = decodeLlmPrompts(context.getSetting(LlmCleanupPrompts))
++        if (prompts.isEmpty()) return CleanupState.Error("No saved prompts.", showSettings = true)
++        val defaultIdx = context.getSetting(LlmCleanupDefaultPrompt).coerceIn(0, prompts.size - 1)
++        return CleanupState.Choose(target, prompts, defaultIdx, config.host)
++    }
++
++    private fun send(target: TextTarget, prompt: String) {
++        val config = LlmConfig.fromSettings(context)
++        state.value = CleanupState.Sending(target, prompt, config.host)
++        job?.cancel()
++        job = manager.getLifecycleScope().launch {
++            val next = try {
++                val result = LlmClient.cleanup(context, config, prompt, target.text)
++                CleanupState.Preview(target, prompt, result)
++            } catch (e: LlmException) {
++                CleanupState.Error(e.message ?: "Error")
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                CleanupState.Error("Unexpected error: ${e.javaClass.simpleName}: ${e.message}")
++            }
++            // A cancelled request must not overwrite whatever the user moved on to.
++            ensureActive()
++            state.value = next
++        }
++    }
++
++    @Composable
++    override fun windowName(): String = stringResource(R.string.action_llm_cleanup_title)
++
++    @Composable
++    override fun WindowContents(keyboardShown: Boolean) {
++        Box(Modifier.fillMaxSize().padding(8.dp)) {
++            when (val s = state.value) {
++                is CleanupState.Error -> ErrorView(s)
++                is CleanupState.Choose -> ChooseView(s)
++                is CleanupState.Sending -> SendingView(s)
++                is CleanupState.Preview -> PreviewView(s)
++            }
++        }
++    }
++
++    @Composable
++    private fun ErrorView(s: CleanupState.Error) {
++        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++            Text(s.message, color = MaterialTheme.colorScheme.onBackground)
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                if (s.showSettings && !manager.isDeviceLocked()) {
++                    Button(onClick = {
++                        manager.closeActionWindow()
++                        SettingsActivity.openToNavDest(context, "actions/llm_cleanup")
++                    }) { Text("Open settings") }
++                }
++                OutlinedButton(onClick = { manager.closeActionWindow() }) { Text("Close") }
++            }
++        }
++    }
++
++    @Composable
++    private fun ChooseView(s: CleanupState.Choose) {
++        Column(
++            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
++            verticalArrangement = Arrangement.spacedBy(6.dp)
++        ) {
++            val what = if (s.target.mode == TargetMode.Selection) "selection" else "whole field"
++            Text(
++                "Sends ${s.target.text.length} characters ($what) to ${s.host}",
++                style = MaterialTheme.typography.labelMedium,
++                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
++            )
++            s.prompts.forEachIndexed { i, prompt ->
++                val isDefault = i == s.defaultIdx
++                Surface(
++                    shape = RoundedCornerShape(8.dp),
++                    color = if (isDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
++                    modifier = Modifier.fillMaxWidth().clickable { send(s.target, prompt) }
++                ) {
++                    Text(
++                        prompt,
++                        color = if (isDefault) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
++                        fontWeight = if (isDefault) FontWeight.Bold else FontWeight.Normal,
++                        maxLines = 2,
++                        modifier = Modifier.padding(10.dp)
++                    )
++                }
++            }
++        }
++    }
++
++    @Composable
++    private fun SendingView(s: CleanupState.Sending) {
++        Column(
++            Modifier.fillMaxSize(),
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
++        ) {
++            CircularProgressIndicator(Modifier.size(32.dp))
++            Text("Sending ${s.target.text.length} characters to ${s.host}…", color = MaterialTheme.colorScheme.onBackground)
++            OutlinedButton(onClick = {
++                job?.cancel()
++                state.value = initialState()
++            }) { Text("Cancel") }
++        }
++    }
++
++    @Composable
++    private fun PreviewView(s: CleanupState.Preview) {
++        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++            Box(
++                Modifier
++                    .weight(1f)
++                    .fillMaxWidth()
++                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
++                    .padding(8.dp)
++                    .verticalScroll(rememberScrollState())
++            ) {
++                Text(s.result, color = MaterialTheme.colorScheme.onBackground)
++            }
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
++                Button(onClick = {
++                    val err = try {
++                        applyReplacement(manager, s.target, s.result)
++                    } catch (e: Exception) {
++                        "Could not replace text: ${e.javaClass.simpleName}: ${e.message}"
++                    }
++                    if (err == null) manager.closeActionWindow() else state.value = CleanupState.Error(err)
++                }, modifier = Modifier.weight(1f)) { Text("Accept") }
++                OutlinedButton(onClick = { send(s.target, s.prompt) }, modifier = Modifier.weight(1f)) { Text("Retry") }
++                OutlinedButton(onClick = { manager.closeActionWindow() }, modifier = Modifier.weight(1f)) { Text("Reject") }
++            }
++        }
++    }
++
++    override fun close(): CloseResult {
++        job?.cancel()
++        job = null
++        return CloseResult.Default
++    }
++}
++
++val LlmCleanupAction = Action(
++    icon = R.drawable.llm_cleanup,
++    name = R.string.action_llm_cleanup_title,
++    simplePressImpl = null,
++    canShowKeyboard = false,
++    windowImpl = { manager, _ -> LlmCleanupWindow(manager) },
++    settingsMenu = LlmCleanupSettingsMenu,
++)
+diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettings.kt b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettings.kt
+new file mode 100644
+index 000000000..39ad9477f
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettings.kt
+@@ -0,0 +1,38 @@
++package org.futo.inputmethod.latin.uix.actions.llm
++
++import androidx.datastore.preferences.core.booleanPreferencesKey
++import androidx.datastore.preferences.core.floatPreferencesKey
++import androidx.datastore.preferences.core.intPreferencesKey
++import androidx.datastore.preferences.core.stringPreferencesKey
++import org.futo.inputmethod.latin.uix.SettingsKey
++import org.json.JSONArray
++
++val LlmCleanupEnabled = SettingsKey(booleanPreferencesKey("llm_cleanup_enabled"), false)
++val LlmCleanupBaseUrl = SettingsKey(stringPreferencesKey("llm_cleanup_base_url"), "")
++val LlmCleanupApiKey = SettingsKey(stringPreferencesKey("llm_cleanup_api_key"), "")
++val LlmCleanupModel = SettingsKey(stringPreferencesKey("llm_cleanup_model"), "")
++val LlmCleanupRequireVpn = SettingsKey(booleanPreferencesKey("llm_cleanup_require_vpn"), true)
++val LlmCleanupTimeoutSec = SettingsKey(intPreferencesKey("llm_cleanup_timeout_sec"), 60)
++val LlmCleanupTemperature = SettingsKey(floatPreferencesKey("llm_cleanup_temperature"), 0.2f)
++
++val DefaultLlmPrompts = listOf(
++    "Correct grammar, spelling and punctuation. Do not change the meaning or wording otherwise.",
++    "Restructure into clear, well-organized paragraphs. Keep all information.",
++    "Convert into concise bullet points. Keep all information.",
++)
++
++val LlmCleanupPrompts = SettingsKey(
++    stringPreferencesKey("llm_cleanup_prompts"),
++    encodeLlmPrompts(DefaultLlmPrompts)
++)
++val LlmCleanupDefaultPrompt = SettingsKey(intPreferencesKey("llm_cleanup_default_prompt"), 0)
++
++fun encodeLlmPrompts(prompts: List<String>): String =
++    JSONArray().apply { prompts.forEach { put(it) } }.toString()
++
++fun decodeLlmPrompts(json: String): List<String> = try {
++    val arr = JSONArray(json)
++    List(arr.length()) { arr.getString(it) }.filter { it.isNotBlank() }
++} catch (e: Exception) {
++    DefaultLlmPrompts
++}
+diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettingsMenu.kt b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettingsMenu.kt
+new file mode 100644
+index 000000000..134dc1429
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettingsMenu.kt
+@@ -0,0 +1,261 @@
++package org.futo.inputmethod.latin.uix.actions.llm
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.material3.Button
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.RadioButton
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.text.input.KeyboardType
++import androidx.compose.ui.text.input.PasswordVisualTransformation
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.launch
++import org.futo.inputmethod.latin.R
++import org.futo.inputmethod.latin.uix.SettingsKey
++import org.futo.inputmethod.latin.uix.getSettingBlocking
++import org.futo.inputmethod.latin.uix.settings.ScreenTitle
++import org.futo.inputmethod.latin.uix.settings.SettingSlider
++import org.futo.inputmethod.latin.uix.settings.Tip
++import org.futo.inputmethod.latin.uix.settings.UserSetting
++import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
++import org.futo.inputmethod.latin.uix.settings.useDataStore
++import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
++import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
++import kotlin.math.roundToInt
++
++@Composable
++private fun LlmTextSetting(
++    label: String,
++    setting: SettingsKey<String>,
++    placeholder: String = "",
++    secret: Boolean = false,
++    keyboardType: KeyboardType = KeyboardType.Text,
++) {
++    val context = LocalContext.current
++    val item = useDataStore(setting)
++    var text by remember { mutableStateOf(context.getSettingBlocking(setting)) }
++    OutlinedTextField(
++        value = text,
++        onValueChange = { text = it; item.setValue(it.trim()) },
++        label = { Text(label) },
++        placeholder = { Text(placeholder) },
++        singleLine = true,
++        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
++        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, autoCorrectEnabled = false),
++        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
++    )
++}
++
++@Composable
++private fun ConnectionTester() {
++    val context = LocalContext.current
++    val scope = rememberCoroutineScope()
++    val model = useDataStore(LlmCleanupModel)
++    var status by remember { mutableStateOf<String?>(null) }
++    var models by remember { mutableStateOf<List<String>>(emptyList()) }
++    var busy by remember { mutableStateOf(false) }
++
++    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++        Button(enabled = !busy, onClick = {
++            busy = true
++            status = "Testing…"
++            scope.launch {
++                val config = LlmConfig.fromSettings(context)
++                status = try {
++                    val found = LlmClient.listModels(context, config)
++                    models = found
++                    val vpn = if (isVpnActive(context)) "VPN active" else "no VPN detected"
++                    "Connected to ${config.host} ($vpn). " +
++                        if (found.isEmpty()) "Server listed no models." else "Models: ${found.size}. Tap one to use it."
++                } catch (e: LlmException) {
++                    models = emptyList()
++                    "Failed: ${e.message}"
++                } catch (e: CancellationException) {
++                    throw e
++                } catch (e: Exception) {
++                    models = emptyList()
++                    "Failed: ${e.javaClass.simpleName}: ${e.message}"
++                }
++                busy = false
++            }
++        }) { Text("Test connection / fetch models") }
++
++        status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
++
++        models.forEach { m ->
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                RadioButton(selected = model.value == m, onClick = { model.setValue(m) })
++                Text(m, style = MaterialTheme.typography.bodyMedium)
++            }
++        }
++        if (model.value.isNotEmpty()) {
++            Text("Model in use: ${model.value}", style = MaterialTheme.typography.labelMedium)
++        }
++    }
++}
++
++@Composable
++private fun PromptEditor() {
++    val promptsItem = useDataStore(LlmCleanupPrompts)
++    val defaultItem = useDataStore(LlmCleanupDefaultPrompt)
++    val prompts = decodeLlmPrompts(promptsItem.value)
++    val defaultIdx = defaultItem.value.coerceIn(0, (prompts.size - 1).coerceAtLeast(0))
++    var editing by remember { mutableStateOf<Int?>(null) } // index, or -1 for a new prompt
++    var draft by remember { mutableStateOf("") }
++
++    fun save(list: List<String>, newDefault: Int = defaultIdx) {
++        promptsItem.setValue(encodeLlmPrompts(list))
++        defaultItem.setValue(newDefault.coerceIn(0, (list.size - 1).coerceAtLeast(0)))
++    }
++
++    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++        Text(
++            "The radio button marks the default (highlighted in the keyboard).",
++            style = MaterialTheme.typography.labelMedium
++        )
++        prompts.forEachIndexed { i, p ->
++            Surface(
++                shape = RoundedCornerShape(8.dp),
++                color = MaterialTheme.colorScheme.surfaceVariant,
++                modifier = Modifier.fillMaxWidth()
++            ) {
++                Column(Modifier.padding(8.dp)) {
++                    if (editing == i) {
++                        OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth())
++                        Row {
++                            TextButton(onClick = {
++                                if (draft.isNotBlank()) save(prompts.toMutableList().also { it[i] = draft.trim() })
++                                editing = null
++                            }) { Text("Save") }
++                            TextButton(onClick = { editing = null }) { Text("Cancel") }
++                        }
++                    } else {
++                        Row(verticalAlignment = Alignment.CenterVertically) {
++                            RadioButton(selected = i == defaultIdx, onClick = { save(prompts, i) })
++                            Text(p, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
++                        }
++                        Row {
++                            TextButton(onClick = { draft = p; editing = i }) { Text("Edit") }
++                            TextButton(enabled = i > 0, onClick = {
++                                val l = prompts.toMutableList(); l.add(i - 1, l.removeAt(i))
++                                val d = when (defaultIdx) { i -> i - 1; i - 1 -> i; else -> defaultIdx }
++                                save(l, d)
++                            }) { Text("Up") }
++                            TextButton(enabled = i < prompts.size - 1, onClick = {
++                                val l = prompts.toMutableList(); l.add(i + 1, l.removeAt(i))
++                                val d = when (defaultIdx) { i -> i + 1; i + 1 -> i; else -> defaultIdx }
++                                save(l, d)
++                            }) { Text("Down") }
++                            TextButton(enabled = prompts.size > 1, onClick = {
++                                val l = prompts.toMutableList(); l.removeAt(i)
++                                val d = when {
++                                    defaultIdx == i -> 0
++                                    defaultIdx > i -> defaultIdx - 1
++                                    else -> defaultIdx
++                                }
++                                save(l, d)
++                            }) { Text("Delete") }
++                        }
++                    }
++                }
++            }
++        }
++
++        if (editing == -1) {
++            OutlinedTextField(
++                value = draft,
++                onValueChange = { draft = it },
++                label = { Text("New prompt") },
++                modifier = Modifier.fillMaxWidth()
++            )
++            Row {
++                TextButton(onClick = {
++                    if (draft.isNotBlank()) save(prompts + draft.trim())
++                    editing = null
++                }) { Text("Add") }
++                TextButton(onClick = { editing = null }) { Text("Cancel") }
++            }
++        } else {
++            OutlinedButton(onClick = { draft = ""; editing = -1 }) { Text("Add prompt") }
++        }
++        TextButton(onClick = { save(DefaultLlmPrompts, 0) }) { Text("Reset to defaults") }
++    }
++}
++
++val LlmCleanupSettingsMenu = UserSettingsMenu(
++    title = R.string.action_llm_cleanup_settings_title,
++    navPath = "actions/llm_cleanup",
++    registerNavPath = true,
++    settings = listOf(
++        userSettingDecorationOnly {
++            Tip(
++                "Sends text to your own OpenAI-compatible server (llama.cpp llama-server, vLLM, " +
++                    "Ollama, LM Studio) only when you tap a prompt. Nothing is sent automatically. " +
++                    "The result is shown for Accept or Reject before it replaces your text."
++            )
++        },
++        userSettingToggleDataStore(
++            title = R.string.action_llm_cleanup_enable,
++            setting = LlmCleanupEnabled
++        ),
++        UserSetting(name = R.string.action_llm_cleanup_server) {
++            ScreenTitle("Server")
++            LlmTextSetting(
++                label = "Server URL",
++                setting = LlmCleanupBaseUrl,
++                placeholder = "http://192.168.1.10:8001/v1",
++                keyboardType = KeyboardType.Uri
++            )
++            LlmTextSetting(label = "API key (optional)", setting = LlmCleanupApiKey, secret = true, keyboardType = KeyboardType.Password)
++            LlmTextSetting(label = "Model name (optional for llama-server)", setting = LlmCleanupModel)
++            ConnectionTester()
++        },
++        userSettingToggleDataStore(
++            title = R.string.action_llm_cleanup_require_vpn,
++            subtitle = R.string.action_llm_cleanup_require_vpn_subtitle,
++            setting = LlmCleanupRequireVpn
++        ),
++        UserSetting(name = R.string.action_llm_cleanup_timeout) {
++            SettingSlider(
++                title = "Timeout",
++                setting = LlmCleanupTimeoutSec,
++                range = 10.0f..300.0f,
++                hardRange = 5.0f..600.0f,
++                transform = { it.roundToInt() },
++                indicator = { "$it s" },
++            )
++        },
++        UserSetting(name = R.string.action_llm_cleanup_temperature) {
++            SettingSlider(
++                title = "Temperature",
++                setting = LlmCleanupTemperature,
++                range = 0.0f..1.5f,
++                transform = { (it * 20f).roundToInt() / 20f },
++                indicator = { String.format("%.2f", it) },
++            )
++        },
++        UserSetting(name = R.string.action_llm_cleanup_prompts) {
++            ScreenTitle("Saved prompts")
++            PromptEditor()
++        },
++    )
++)
+diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmClient.kt b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmClient.kt
+new file mode 100644
+index 000000000..c8c96c408
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmClient.kt
+@@ -0,0 +1,222 @@
++package org.futo.inputmethod.latin.uix.actions.llm
++
++import android.content.Context
++import android.net.ConnectivityManager
++import android.net.NetworkCapabilities
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.awaitCancellation
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import org.futo.inputmethod.latin.uix.getSetting
++import org.json.JSONArray
++import org.json.JSONObject
++import java.io.IOException
++import java.net.ConnectException
++import java.net.HttpURLConnection
++import java.net.NoRouteToHostException
++import java.net.SocketTimeoutException
++import java.net.URL
++import java.net.UnknownHostException
++
++data class LlmConfig(
++    val baseUrl: String,
++    val apiKey: String,
++    val model: String,
++    val requireVpn: Boolean,
++    val timeoutSec: Int,
++    val temperature: Float,
++) {
++    val host: String
++        get() = try {
++            URL(baseUrl).let { if (it.port != -1) "${it.host}:${it.port}" else it.host }
++        } catch (e: Exception) {
++            baseUrl
++        }
++
++    companion object {
++        fun fromSettings(context: Context) = LlmConfig(
++            baseUrl = normalizeBaseUrl(context.getSetting(LlmCleanupBaseUrl)),
++            apiKey = context.getSetting(LlmCleanupApiKey).trim(),
++            model = context.getSetting(LlmCleanupModel).trim(),
++            requireVpn = context.getSetting(LlmCleanupRequireVpn),
++            timeoutSec = context.getSetting(LlmCleanupTimeoutSec).coerceIn(5, 600),
++            temperature = context.getSetting(LlmCleanupTemperature),
++        )
++    }
++}
++
++class LlmException(message: String) : Exception(message)
++
++/** Accepts "host:port", ".../v1/", ".../v1/chat/completions" and returns ".../v1" style base. */
++fun normalizeBaseUrl(raw: String): String {
++    var url = raw.trim()
++    if (url.isEmpty()) return ""
++    if (!url.contains("://")) url = "http://$url"
++    url = url.trimEnd('/')
++    for (suffix in listOf("/chat/completions", "/models")) {
++        if (url.endsWith(suffix)) url = url.removeSuffix(suffix).trimEnd('/')
++    }
++    return url
++}
++
++/** True if any VPN network is up. Says nothing about which VPN or whether the server is reachable. */
++fun isVpnActive(context: Context): Boolean {
++    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
++    return try {
++        val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
++        if (active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return true
++        @Suppress("DEPRECATION")
++        cm.allNetworks.any {
++            cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
++        }
++    } catch (e: SecurityException) {
++        false
++    }
++}
++
++object LlmClient {
++    private const val SYSTEM_PROMPT =
++        "You are a text editing tool inside a phone keyboard. Apply the user's instruction to " +
++        "the text that follows it. Output only the resulting text. Do not add a preamble, " +
++        "explanation, notes, quotation marks or markdown code fences. Keep the original " +
++        "language unless the instruction says otherwise."
++
++    private fun checkPreconditions(context: Context, config: LlmConfig) {
++        if (config.baseUrl.isEmpty()) throw LlmException("No server URL set. Open LLM Cleanup settings.")
++        try {
++            val u = URL(config.baseUrl)
++            if (u.protocol != "http" && u.protocol != "https") throw LlmException("URL must start with http:// or https://")
++        } catch (e: java.net.MalformedURLException) {
++            throw LlmException("Invalid server URL: ${config.baseUrl}")
++        }
++        if (config.requireVpn && !isVpnActive(context)) {
++            throw LlmException("No VPN active. Connect your VPN, or turn off \"Require VPN\" in settings.")
++        }
++    }
++
++    private suspend fun request(
++        config: LlmConfig,
++        path: String,
++        body: JSONObject?,
++    ): JSONObject = coroutineScope {
++        val conn = withContext(Dispatchers.IO) {
++            URL(config.baseUrl + path).openConnection() as HttpURLConnection
++        }
++        // Blocking socket reads ignore coroutine cancellation. This watcher disconnects the
++        // connection as soon as the caller is cancelled, which aborts the read.
++        val watcher = launch(Dispatchers.IO) {
++            try { awaitCancellation() } finally { conn.disconnect() }
++        }
++        try {
++            withContext(Dispatchers.IO) { execute(config, conn, body) }
++        } finally {
++            watcher.cancel()
++        }
++    }
++
++    private fun execute(config: LlmConfig, conn: HttpURLConnection, body: JSONObject?): JSONObject {
++        try {
++            conn.connectTimeout = 10_000
++            conn.readTimeout = config.timeoutSec * 1000
++            conn.useCaches = false
++            conn.setRequestProperty("Accept", "application/json")
++            if (config.apiKey.isNotEmpty()) {
++                conn.setRequestProperty("Authorization", "Bearer ${config.apiKey}")
++            }
++            if (body != null) {
++                conn.requestMethod = "POST"
++                conn.doOutput = true
++                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
++                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
++            } else {
++                conn.requestMethod = "GET"
++            }
++
++            val code = conn.responseCode
++            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
++            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
++
++            when {
++                code == 401 || code == 403 -> throw LlmException("Server rejected the API key (HTTP $code).")
++                code == 404 -> throw LlmException("Not found (HTTP 404). Check that the URL ends in /v1.")
++                code !in 200..299 -> throw LlmException("Server error HTTP $code: ${text.take(300)}")
++            }
++            return try {
++                JSONObject(text)
++            } catch (e: Exception) {
++                throw LlmException("Server reply was not JSON: ${text.take(200)}")
++            }
++        } catch (e: LlmException) {
++            throw e
++        } catch (e: SocketTimeoutException) {
++            throw LlmException("Timed out waiting for ${config.host}.")
++        } catch (e: UnknownHostException) {
++            throw LlmException("Unknown host ${config.host}.")
++        } catch (e: ConnectException) {
++            throw LlmException("Could not connect to ${config.host} (refused or unreachable). Is the VPN routing to it?")
++        } catch (e: NoRouteToHostException) {
++            throw LlmException("No route to ${config.host}. Is the VPN routing to it?")
++        } catch (e: IOException) {
++            throw LlmException("Network error: ${e.message ?: e.javaClass.simpleName}")
++        } finally {
++            conn.disconnect()
++        }
++    }
++
++    /** Returns model ids reported by GET /models. */
++    suspend fun listModels(context: Context, config: LlmConfig): List<String> {
++        checkPreconditions(context, config)
++        val json = request(config, "/models", null)
++        val data = json.optJSONArray("data") ?: json.optJSONArray("models") ?: JSONArray()
++        return List(data.length()) { i ->
++            val o = data.optJSONObject(i)
++            o?.optString("id")?.ifEmpty { null } ?: o?.optString("name") ?: data.optString(i)
++        }.filter { it.isNotBlank() }
++    }
++
++    suspend fun cleanup(context: Context, config: LlmConfig, instruction: String, text: String): String {
++        checkPreconditions(context, config)
++        val body = JSONObject().apply {
++            if (config.model.isNotEmpty()) put("model", config.model)
++            put("temperature", config.temperature.toDouble())
++            put("stream", false)
++            put("messages", JSONArray().apply {
++                put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
++                put(JSONObject().put("role", "user").put("content", "Instruction: $instruction\n\nText:\n$text"))
++            })
++        }
++        val json = request(config, "/chat/completions", body)
++        val content = json.optJSONArray("choices")?.optJSONObject(0)
++            ?.optJSONObject("message")?.optString("content")
++            ?: throw LlmException("Unexpected reply format (no choices[0].message.content).")
++        val cleaned = sanitizeLlmOutput(content, text)
++        if (cleaned.isBlank()) throw LlmException("Model returned empty text.")
++        return cleaned
++    }
++}
++
++private val THINK_BLOCK = Regex("(?s)<think>.*?</think>")
++private val LEAD_IN = Regex(
++    "(?i)^(sure|certainly|of course|okay|ok|here(?:'s| is| are)|below is|the (?:corrected|revised|edited|cleaned)|corrected|revised|edited)\\b[^\\n]{0,120}:\\s*\\n"
++)
++private val CODE_FENCE = Regex("(?s)^```[a-zA-Z]*\\n(.*)\\n```$")
++
++/** Removes reasoning blocks, chatty lead-ins, code fences and wrapping quotes. */
++fun sanitizeLlmOutput(raw: String, original: String): String {
++    var s = raw.replace(THINK_BLOCK, "")
++    // Unclosed or stray think tags: keep only what follows the last closing tag.
++    val closeIdx = s.lastIndexOf("</think>")
++    if (closeIdx >= 0) s = s.substring(closeIdx + "</think>".length)
++    s = s.trim()
++    LEAD_IN.find(s)?.let { s = s.substring(it.range.last + 1).trim() }
++    CODE_FENCE.find(s)?.let { s = it.groupValues[1].trim() }
++    val quotes = listOf("\"" to "\"", "“" to "”", "'" to "'")
++    for ((open, close) in quotes) {
++        if (s.length >= 2 && s.startsWith(open) && s.endsWith(close) && !original.trim().startsWith(open)) {
++            s = s.substring(open.length, s.length - close.length).trim()
++            break
++        }
++    }
++    return s
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt b/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt
 index 02c53b9dd..9a2f766ad 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt
