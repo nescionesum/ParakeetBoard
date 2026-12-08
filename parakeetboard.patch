@@ -2380,7 +2380,7 @@ index 000000000..fb468a00b
 +    <string name="action_llm_cleanup_prompts" translatable="false">Saved prompts</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
-index a515d6561..2e05cd348 100644
+index a515d6561..b502751f8 100644
 --- a/java/res/values/strings-uix.xml
 +++ b/java/res/values/strings-uix.xml
 @@ -155,7 +155,7 @@
@@ -2401,6 +2401,17 @@ index a515d6561..2e05cd348 100644
  
      <string name="settings_export_configuration_title">Settings Backup</string>
      <string name="settings_export_configuration">Export configuration</string>
+@@ -390,8 +390,8 @@
+     <string name="action_settings_title">Actions</string>
+     <string name="action_settings_quick_options_title">Quick Options</string>
+     <string name="action_settings_quick_option_enable_action_key">Enable action key</string>
+-    <string name="action_settings_quick_option_enable_action_key_subtitle_no_assignment">Show a key to the left of spacebar to quickly access an action. Enabling this will place an emoji key, but it can be customized in “Edit Actions“</string>
+-    <string name="action_settings_quick_option_enable_action_key_subtitle_with_assignment">Show a key to the left of spacebar to quickly access an action. Disabling this will move the currently assigned action: %s</string>
++    <string name="action_settings_quick_option_enable_action_key_subtitle_no_assignment">Show a key next to the ?123 key to quickly access an action. Enabling this will place an emoji key, but it can be customized in “Edit Actions“</string>
++    <string name="action_settings_quick_option_enable_action_key_subtitle_with_assignment">Show a key next to the ?123 key to quickly access an action. Disabling this will move the currently assigned action: %s</string>
+     <string name="action_settings_quick_option_language_switch_key">Language switch key</string>
+     <string name="action_settings_quick_option_language_switch_key_subtitle">Replace the emoji key with a language switch key. Go to “Edit Actions” to put something else.</string>
+     <string name="action_settings_action_settings">Action Settings</string>
 @@ -517,7 +517,7 @@
      <string name="theme_settings_custom_theme_delete_cancel">Cancel</string>
      <string name="theme_settings_add_new_theme">Add new theme</string>
