@@ -2367,10 +2367,10 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..6954631f0
+index 000000000..3de790ae1
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,26 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
@@ -2391,6 +2391,11 @@ index 000000000..6954631f0
 +    <string name="parakeetboard_crash_report_copy" translatable="false">Copy crash report</string>
 +    <string name="parakeetboard_crash_report_copied" translatable="false">Crash report copied</string>
 +    <string name="parakeetboard_crash_report_clear" translatable="false">Clear crash report</string>
++    <string name="medical_vocab_title" translatable="false">Medical vocabulary (English)</string>
++    <string name="medical_vocab_not_installed" translatable="false">Tap to download about 97,000 medical terms (1 MB) so autocorrect stops changing them</string>
++    <string name="medical_vocab_installed" translatable="false">Installed. Tap to remove</string>
++    <string name="medical_vocab_removed" translatable="false">Medical vocabulary removed</string>
++    <string name="medical_vocab_done" translatable="false">Medical vocabulary installed</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..b502751f8 100644
@@ -2447,6 +2452,220 @@ index a515d6561..b502751f8 100644
      <string name="setup_switch_input_methods">Switch Input Methods</string>
  
      <!-- Credits menu -->
+diff --git a/java/src/org/futo/inputmethod/latin/Dictionary.java b/java/src/org/futo/inputmethod/latin/Dictionary.java
+index da45b1928..6ca67ff81 100644
+--- a/java/src/org/futo/inputmethod/latin/Dictionary.java
++++ b/java/src/org/futo/inputmethod/latin/Dictionary.java
+@@ -65,6 +65,8 @@ public abstract class Dictionary {
+     public static final String TYPE_USER_HISTORY = "history";
+     public static final String TYPE_EMOJI = "emoji";
+     public static final String TYPE_EMAIL = "email";
++    // ParakeetBoard: downloaded medical word list (MedicalDictionary).
++    public static final String TYPE_MEDICAL = "medical";
+ 
+     public final String mDictType;
+     // The locale for this dictionary. May be null if unknown (phony dictionary for example).
+diff --git a/java/src/org/futo/inputmethod/latin/DictionaryFacilitator.java b/java/src/org/futo/inputmethod/latin/DictionaryFacilitator.java
+index aa49975e3..7fa9b069c 100644
+--- a/java/src/org/futo/inputmethod/latin/DictionaryFacilitator.java
++++ b/java/src/org/futo/inputmethod/latin/DictionaryFacilitator.java
+@@ -50,13 +50,15 @@ public interface DictionaryFacilitator {
+             Dictionary.TYPE_CONTACTS,
+             Dictionary.TYPE_USER_HISTORY,
+             Dictionary.TYPE_USER,
+-            Dictionary.TYPE_EMOJI
++            Dictionary.TYPE_EMOJI,
++            Dictionary.TYPE_MEDICAL
+     };
+ 
+     public static final String[] DYNAMIC_DICTIONARY_TYPES = new String[] {
+             Dictionary.TYPE_CONTACTS,
+             Dictionary.TYPE_USER_HISTORY,
+-            Dictionary.TYPE_USER};
++            Dictionary.TYPE_USER,
++            Dictionary.TYPE_MEDICAL};
+ 
+     /**
+      * The facilitator will put words into the cache whenever it decodes them.
+diff --git a/java/src/org/futo/inputmethod/latin/DictionaryFacilitatorImpl.java b/java/src/org/futo/inputmethod/latin/DictionaryFacilitatorImpl.java
+index 05912dcfe..202726323 100644
+--- a/java/src/org/futo/inputmethod/latin/DictionaryFacilitatorImpl.java
++++ b/java/src/org/futo/inputmethod/latin/DictionaryFacilitatorImpl.java
+@@ -88,6 +88,7 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
+         DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_EMAIL, EmailDictionary.class);
+         DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_USER_HISTORY, UserHistoryDictionary.class);
+         DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_USER, UserBinaryDictionary.class);
++        DICT_TYPE_TO_CLASS.put(Dictionary.TYPE_MEDICAL, MedicalDictionary.class);
+     }
+ 
+     private static final String DICT_FACTORY_METHOD_NAME = "getDictionary";
+@@ -386,6 +387,10 @@ public class DictionaryFacilitatorImpl implements DictionaryFacilitator {
+         if (usePersonalizedDicts) {
+             subDictTypesToUse.add(Dictionary.TYPE_USER_HISTORY);
+         }
++        // ParakeetBoard: medical word list, once downloaded.
++        if (MedicalVocabulary.isInstalled(context)) {
++            subDictTypesToUse.add(Dictionary.TYPE_MEDICAL);
++        }
+ 
+         if(usePersonalizedDicts && (forceReloadAllDictionaries || mEmailDictionary == null)) {
+             if(mEmailDictionary != null) mEmailDictionary.close();
+diff --git a/java/src/org/futo/inputmethod/latin/MedicalDictionary.kt b/java/src/org/futo/inputmethod/latin/MedicalDictionary.kt
+new file mode 100644
+index 000000000..1cbcf52e7
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/MedicalDictionary.kt
+@@ -0,0 +1,48 @@
++package org.futo.inputmethod.latin
++
++import android.content.Context
++import android.util.Log
++import java.io.File
++import java.util.Locale
++
++/**
++ * ParakeetBoard: read-only dictionary built from the downloaded medical word list.
++ * Words count as valid (so autocorrect leaves them alone) and can be suggested.
++ * Only loaded for English; other languages get an empty dictionary.
++ */
++class MedicalDictionary(context: Context, locale: Locale) : ExpandableBinaryDictionary(
++    context,
++    getDictName("medical_" + MedicalVocabulary.VERSION, locale, null),
++    locale,
++    Dictionary.TYPE_MEDICAL,
++    null
++) {
++    private val appContext: Context = context.applicationContext ?: context
++
++    init {
++        reloadDictionaryIfRequired()
++    }
++
++    override fun loadInitialContentsLocked() {
++        if (!MedicalVocabulary.appliesTo(mLocale)) return
++        try {
++            var count = 0
++            MedicalVocabulary.readEntries(appContext).forEach { (word, freq) ->
++                addUnigramLocked(word, freq, null, 0, false, false, BinaryDictionary.NOT_A_VALID_TIMESTAMP)
++                count++
++            }
++            Log.i("MedicalDictionary", "Loaded $count medical words")
++        } catch (e: Throwable) {
++            Log.e("MedicalDictionary", "Could not load medical word list", e)
++        }
++    }
++
++    companion object {
++        /** Called by reflection from DictionaryFacilitatorImpl.getSubDict. */
++        @JvmStatic
++        fun getDictionary(
++            context: Context, locale: Locale, dictFile: File?,
++            dictNamePrefix: String?, account: String?
++        ): MedicalDictionary = MedicalDictionary(context, locale)
++    }
++}
+diff --git a/java/src/org/futo/inputmethod/latin/MedicalVocabulary.kt b/java/src/org/futo/inputmethod/latin/MedicalVocabulary.kt
+new file mode 100644
+index 000000000..b6165a46c
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/MedicalVocabulary.kt
+@@ -0,0 +1,96 @@
++package org.futo.inputmethod.latin
++
++import android.content.Context
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import java.io.File
++import java.net.HttpURLConnection
++import java.net.URL
++import java.security.MessageDigest
++import java.util.Locale
++
++/**
++ * ParakeetBoard: optional English medical word list used as an extra dictionary
++ * (see MedicalDictionary), so autocorrect stops changing medical terms.
++ *
++ * The list is hosted in the ParakeetBoard repo at a pinned commit and checked by SHA-256.
++ * It is GPL-3.0 data (see medical/README.md there), downloaded on request, not bundled.
++ */
++object MedicalVocabulary {
++    const val VERSION = "v1"
++    private const val URL_STRING =
++        "https://raw.githubusercontent.com/nescionesum/ParakeetBoard/4242ebd475d357765c6e8ef180dcbb15f7260ef1/medical/medical-en.txt"
++    private const val SHA256 = "a9ab6647a61ce0726563156a091be5d0d3dd9cb945356ff8b6d5e8b349577bf4"
++    private const val SIZE_BYTES = 1_069_023L
++
++    const val DEFAULT_FREQUENCY = 40
++
++    private fun dir(context: Context) = File(context.filesDir, "medical")
++    fun file(context: Context) = File(dir(context), "medical-en-$VERSION.txt")
++
++    @JvmStatic
++    fun isInstalled(context: Context): Boolean = try {
++        file(context).isFile
++    } catch (e: Exception) {
++        false
++    }
++
++    @JvmStatic
++    fun appliesTo(locale: Locale?): Boolean = locale?.language == "en"
++
++    /** Downloads and verifies the list. Throws with a readable message on failure. */
++    suspend fun download(context: Context, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
++        val target = file(context)
++        target.parentFile?.mkdirs()
++        val tmp = File(target.parentFile, target.name + ".part")
++        val conn = (URL(URL_STRING).openConnection() as HttpURLConnection).apply {
++            connectTimeout = 20_000
++            readTimeout = 30_000
++        }
++        try {
++            if (conn.responseCode != 200) throw Exception("Download failed (HTTP ${conn.responseCode})")
++            val digest = MessageDigest.getInstance("SHA-256")
++            var total = 0L
++            conn.inputStream.use { input ->
++                tmp.outputStream().use { out ->
++                    val buf = ByteArray(64 * 1024)
++                    while (true) {
++                        val n = input.read(buf)
++                        if (n < 0) break
++                        out.write(buf, 0, n)
++                        digest.update(buf, 0, n)
++                        total += n
++                        onProgress((total.toFloat() / SIZE_BYTES).coerceIn(0f, 1f))
++                    }
++                }
++            }
++            val hex = digest.digest().joinToString("") { "%02x".format(it) }
++            if (hex != SHA256) throw Exception("Downloaded file failed verification")
++            if (!tmp.renameTo(target)) throw Exception("Could not save the word list")
++        } finally {
++            conn.disconnect()
++            tmp.delete()
++        }
++    }
++
++    fun delete(context: Context) {
++        dir(context).deleteRecursively()
++        // Generated dictionary files (see MedicalDictionary).
++        context.filesDir.listFiles()?.filter { it.name.startsWith("medical_") }?.forEach { it.delete() }
++    }
++
++    /** Parses the word list into (word, frequency) pairs. */
++    fun readEntries(context: Context): Sequence<Pair<String, Int>> {
++        val f = file(context)
++        if (!f.isFile) return emptySequence()
++        return f.readLines(Charsets.UTF_8).asSequence()
++            .filter { it.isNotBlank() && !it.startsWith("#") }
++            .mapNotNull { line ->
++                val parts = line.split('\t')
++                val word = parts[0].trim()
++                if (word.isEmpty() || word.length > 48) return@mapNotNull null
++                val freq = parts.getOrNull(1)?.trim()?.toIntOrNull()?.coerceIn(1, 255) ?: DEFAULT_FREQUENCY
++                word to freq
++            }
++    }
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt b/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
 index 6af2ba284..fef9ee319 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
@@ -3740,7 +3959,7 @@ index f413ea564..8435fce7b 100644
                  "v${BuildConfig.VERSION_NAME}",
                  style = Typography.Small,
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Languages.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Languages.kt
-index a8cbe2068..95d48c3b2 100644
+index a8cbe2068..722742ed6 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Languages.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Languages.kt
 @@ -444,10 +444,6 @@ fun ConfirmResourceActionDialog(
@@ -3754,7 +3973,7 @@ index a8cbe2068..95d48c3b2 100644
              }
          }
      )
-@@ -517,36 +513,7 @@ val LanguageSettingsBottom = listOf(
+@@ -517,36 +513,8 @@ val LanguageSettingsBottom = listOf(
              openModelImporter(nav.context)
          },
      ),
@@ -3789,9 +4008,86 @@ index a8cbe2068..95d48c3b2 100644
 -        },
 -    )
 +    // ParakeetBoard: FUTO's "explore online" download links removed.
++    MedicalVocabularySetting,
  )
  
  val LanguageSettingsLite = UserSettingsMenu(
+diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/MedicalVocabularySetting.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/MedicalVocabularySetting.kt
+new file mode 100644
+index 000000000..6c0382e47
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/MedicalVocabularySetting.kt
+@@ -0,0 +1,70 @@
++package org.futo.inputmethod.latin.uix.settings.pages
++
++import android.widget.Toast
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.launch
++import org.futo.inputmethod.engine.GlobalIMEMessage
++import org.futo.inputmethod.engine.IMEMessage
++import org.futo.inputmethod.latin.MedicalVocabulary
++import org.futo.inputmethod.latin.R
++import org.futo.inputmethod.latin.uix.settings.NavigationItem
++import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
++import org.futo.inputmethod.latin.uix.settings.UserSetting
++
++/** ParakeetBoard: download or remove the English medical word list (see MedicalVocabulary). */
++val MedicalVocabularySetting = UserSetting(
++    name = R.string.medical_vocab_title,
++) {
++    val context = LocalContext.current
++    val scope = rememberCoroutineScope()
++    val installed = remember { mutableStateOf(MedicalVocabulary.isInstalled(context)) }
++    val progress = remember { mutableStateOf<Float?>(null) }
++
++    val busy = progress.value
++    when {
++        busy != null -> NavigationItem(
++            title = stringResource(R.string.medical_vocab_title),
++            subtitle = "Downloading… ${(busy * 100).toInt()}%",
++            style = NavigationItemStyle.MiscNoArrow,
++            navigate = { }
++        )
++        installed.value -> NavigationItem(
++            title = stringResource(R.string.medical_vocab_title),
++            subtitle = stringResource(R.string.medical_vocab_installed),
++            style = NavigationItemStyle.MiscNoArrow,
++            navigate = {
++                MedicalVocabulary.delete(context)
++                installed.value = false
++                GlobalIMEMessage.tryEmit(IMEMessage.ReloadResources)
++                Toast.makeText(context, R.string.medical_vocab_removed, Toast.LENGTH_SHORT).show()
++            }
++        )
++        else -> NavigationItem(
++            title = stringResource(R.string.medical_vocab_title),
++            subtitle = stringResource(R.string.medical_vocab_not_installed),
++            style = NavigationItemStyle.Misc,
++            navigate = {
++                progress.value = 0f
++                scope.launch {
++                    try {
++                        MedicalVocabulary.download(context) { p -> progress.value = p }
++                        installed.value = true
++                        GlobalIMEMessage.tryEmit(IMEMessage.ReloadResources)
++                        Toast.makeText(context, R.string.medical_vocab_done, Toast.LENGTH_SHORT).show()
++                    } catch (e: CancellationException) {
++                        throw e
++                    } catch (e: Exception) {
++                        Toast.makeText(context, "Medical vocabulary: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
++                    } finally {
++                        progress.value = null
++                    }
++                }
++            }
++        )
++    }
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/SherpaModels.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/SherpaModels.kt
 new file mode 100644
 index 000000000..950f9f04f
