@@ -148,10 +148,10 @@ index 000000000..b8b7eec84
 +echo "Built: $APK"
 +echo "Install with:  adb install -r \"$APK\"   (or copy it to the phone and open it)"
 diff --git a/build.gradle b/build.gradle
-index b569e2d6b..21ce2861f 100644
+index b569e2d6b..2bb5399dd 100644
 --- a/build.gradle
 +++ b/build.gradle
-@@ -201,8 +201,9 @@ android {
+@@ -201,10 +201,16 @@ android {
          versionName getVersionName()
          versionCode getVersionCode()
  
@@ -162,8 +162,15 @@ index b569e2d6b..21ce2861f 100644
 +        testApplicationId 'org.parakeetboard.keyboard.tests'
          testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
          vectorDrawables.useSupportLibrary = false
++
++        // ParakeetBoard: only 64-bit ARM phones (Pixel Fold, Galaxy S23 Ultra). Smaller APK, faster build.
++        ndk {
++            abiFilters 'arm64-v8a'
++        }
      }
-@@ -288,7 +289,7 @@ android {
+ 
+     bundle {
+@@ -288,7 +294,7 @@ android {
              versionNameSuffix "-unstable"
  
              buildConfigField "boolean", "IS_PLAYSTORE_BUILD", "false"
@@ -172,7 +179,7 @@ index b569e2d6b..21ce2861f 100644
              buildConfigField "boolean", "UPDATE_CHECKING_NETWORK", "false"
              buildConfigField "String", "BRANCH", "\"${getBranch()}\""
              getIsDefault().set(true)
-@@ -299,7 +300,7 @@ android {
+@@ -299,7 +305,7 @@ android {
          stable {
              dimension "buildType"
              buildConfigField "boolean", "IS_PLAYSTORE_BUILD", "false"
@@ -2360,15 +2367,15 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..fb468a00b
+index 000000000..6954631f0
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,21 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
 +    <string name="parakeetboard_fork_notice" translatable="false">ParakeetBoard is a fork of FUTO Keyboard, modified by nescionesum.</string>
-+    <string name="theme_kavya" translatable="false">Kavya Theme</string>
++    <string name="theme_neon_yellow" translatable="false">Neon Yellow (AMOLED)</string>
 +    <string name="action_llm_cleanup_title" translatable="false">LLM Cleanup</string>
 +    <string name="action_llm_cleanup_settings_title" translatable="false">LLM Cleanup</string>
 +    <string name="action_llm_cleanup_enable" translatable="false">Enable LLM Cleanup</string>
@@ -2378,6 +2385,12 @@ index 000000000..fb468a00b
 +    <string name="action_llm_cleanup_timeout" translatable="false">Timeout</string>
 +    <string name="action_llm_cleanup_temperature" translatable="false">Temperature</string>
 +    <string name="action_llm_cleanup_prompts" translatable="false">Saved prompts</string>
++    <string name="parakeetboard_crash_report_title" translatable="false">Last crash report</string>
++    <string name="parakeetboard_crash_report_none" translatable="false">No crashes recorded</string>
++    <string name="parakeetboard_crash_report_share" translatable="false">Share last crash report</string>
++    <string name="parakeetboard_crash_report_copy" translatable="false">Copy crash report</string>
++    <string name="parakeetboard_crash_report_copied" translatable="false">Crash report copied</string>
++    <string name="parakeetboard_crash_report_clear" translatable="false">Clear crash report</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..b502751f8 100644
@@ -2435,7 +2448,7 @@ index a515d6561..b502751f8 100644
  
      <!-- Credits menu -->
 diff --git a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt b/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
-index 6af2ba284..21fc07710 100644
+index 6af2ba284..fef9ee319 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
 @@ -17,6 +17,7 @@ import androidx.annotation.ColorInt
@@ -2452,13 +2465,110 @@ index 6af2ba284..21fc07710 100644
          colors[R.styleable.MainKeyboardView_languageOnSpacebarTextColor] = onKeyColorHalf
 -        colors[R.styleable.MainKeyboardView_gestureTrailColor] = primary
 -        colors[R.styleable.MainKeyboardView_slidingKeyInputPreviewColor] = primary
-+        // ParakeetBoard: a near-black primary (Kavya Theme enter key) would hide the swipe trail.
++        // ParakeetBoard: a near-black primary would hide the swipe trail.
 +        val trailColor = if(colorScheme.primary.luminance() < 0.05f) onKeyColor else primary
 +        colors[R.styleable.MainKeyboardView_gestureTrailColor] = trailColor
 +        colors[R.styleable.MainKeyboardView_slidingKeyInputPreviewColor] = trailColor
  
          addIcon(KeyboardIconsSet.NAME_SHIFT_KEY, R.drawable.shift, onKeyColor)
          addIcon(KeyboardIconsSet.NAME_SHIFT_KEY_SHIFTED, R.drawable.shiftshifted, onKeyColor)
+diff --git a/java/src/org/futo/inputmethod/latin/uix/CrashLog.kt b/java/src/org/futo/inputmethod/latin/uix/CrashLog.kt
+new file mode 100644
+index 000000000..e5a6959cf
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/CrashLog.kt
+@@ -0,0 +1,91 @@
++package org.futo.inputmethod.latin.uix
++
++import android.content.Context
++import android.content.Intent
++import android.os.Build
++import org.futo.inputmethod.latin.BuildConfig
++import java.io.File
++import java.io.PrintWriter
++import java.io.StringWriter
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/**
++ * ParakeetBoard: keeps the last crash on the phone instead of emailing FUTO.
++ *
++ * The file lives in device-protected storage so it can be written even before the
++ * phone is unlocked (the keyboard runs on the lock screen too).
++ */
++object CrashLog {
++    private const val FILE_NAME = "last_crash.txt"
++    private const val MAX_CHARS = 200_000
++
++    @Volatile private var installed = false
++
++    private fun file(context: Context): File {
++        val storage = context.applicationContext?.createDeviceProtectedStorageContext()
++            ?: context.createDeviceProtectedStorageContext()
++        return File(storage.filesDir, FILE_NAME)
++    }
++
++    fun install(context: Context) {
++        if (installed) return
++        installed = true
++
++        val appContext = context.applicationContext ?: context
++        val previous = Thread.getDefaultUncaughtExceptionHandler()
++        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
++            try {
++                write(appContext, thread, throwable)
++            } catch (e: Throwable) {
++                // Never let logging hide the original crash.
++            }
++            previous?.uncaughtException(thread, throwable)
++        }
++    }
++
++    private fun write(context: Context, thread: Thread, throwable: Throwable) {
++        val trace = StringWriter().also { throwable.printStackTrace(PrintWriter(it)) }.toString()
++        val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())
++        val text = buildString {
++            appendLine("ParakeetBoard crash report")
++            appendLine("Time: $time")
++            appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
++            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
++            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
++            appendLine("Thread: ${thread.name}")
++            appendLine()
++            append(trace)
++        }.take(MAX_CHARS)
++        val f = file(context)
++        f.parentFile?.mkdirs()
++        f.writeText(text)
++    }
++
++    fun read(context: Context): String? = try {
++        file(context).takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() }
++    } catch (e: Throwable) {
++        null
++    }
++
++    fun clear(context: Context) {
++        try {
++            file(context).delete()
++        } catch (e: Throwable) {
++        }
++    }
++
++    /** Opens the Android share sheet (email, messaging, etc.) with the report as text. */
++    fun share(context: Context, report: String) {
++        val send = Intent(Intent.ACTION_SEND).apply {
++            type = "text/plain"
++            putExtra(Intent.EXTRA_SUBJECT, "ParakeetBoard crash report")
++            putExtra(Intent.EXTRA_TEXT, report)
++        }
++        val chooser = Intent.createChooser(send, "Share crash report").apply {
++            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++        }
++        context.startActivity(chooser)
++    }
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt b/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt
 index a65f0f7c9..589203952 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/ImportResourceActivity.kt
@@ -2569,10 +2679,10 @@ index b518539e3..674296faa 100644
                  R.string.action_voice_input_no_model_for_language_x_installed,
 diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupAction.kt b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupAction.kt
 new file mode 100644
-index 000000000..9e22fda69
+index 000000000..bb293b6d2
 --- /dev/null
 +++ b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupAction.kt
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,300 @@
 +package org.futo.inputmethod.latin.uix.actions.llm
 +
 +import android.view.inputmethod.EditorInfo
@@ -2612,6 +2722,7 @@ index 000000000..9e22fda69
 +import org.futo.inputmethod.latin.uix.CloseResult
 +import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 +import org.futo.inputmethod.latin.uix.getSetting
++import org.futo.inputmethod.latin.uix.setSettingBlocking
 +import org.futo.inputmethod.latin.uix.settings.SettingsActivity
 +import org.futo.inputmethod.latin.utils.InputTypeUtils
 +
@@ -2710,10 +2821,24 @@ index 000000000..9e22fda69
 +        val config = LlmConfig.fromSettings(context)
 +        if (config.baseUrl.isEmpty()) return CleanupState.Error("No server URL set.", showSettings = true)
 +        val target = captureTarget(manager).getOrElse { return CleanupState.Error(it.message ?: "Error") }
++        migrateLlmPrompts()
 +        val prompts = decodeLlmPrompts(context.getSetting(LlmCleanupPrompts))
 +        if (prompts.isEmpty()) return CleanupState.Error("No saved prompts.", showSettings = true)
 +        val defaultIdx = context.getSetting(LlmCleanupDefaultPrompt).coerceIn(0, prompts.size - 1)
 +        return CleanupState.Choose(target, prompts, defaultIdx, config.host)
++    }
++
++    /** Appends prompts added in later versions to a saved list, once. */
++    private fun migrateLlmPrompts() {
++        try {
++            if (context.getSetting(LlmCleanupPromptsVersion) >= LLM_PROMPTS_VERSION) return
++            val saved = decodeLlmPrompts(context.getSetting(LlmCleanupPrompts))
++            val merged = saved + AddedLlmPromptsV2.filter { it !in saved }
++            context.setSettingBlocking(LlmCleanupPrompts.key, encodeLlmPrompts(merged))
++            context.setSettingBlocking(LlmCleanupPromptsVersion.key, LLM_PROMPTS_VERSION)
++        } catch (e: Exception) {
++            // Keep the saved prompts as they are.
++        }
 +    }
 +
 +    private fun send(target: TextTarget, prompt: String) {
@@ -2860,10 +2985,10 @@ index 000000000..9e22fda69
 +)
 diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettings.kt b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettings.kt
 new file mode 100644
-index 000000000..39ad9477f
+index 000000000..f776f19ae
 --- /dev/null
 +++ b/java/src/org/futo/inputmethod/latin/uix/actions/llm/LlmCleanupSettings.kt
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,49 @@
 +package org.futo.inputmethod.latin.uix.actions.llm
 +
 +import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -2881,11 +3006,22 @@ index 000000000..39ad9477f
 +val LlmCleanupTimeoutSec = SettingsKey(intPreferencesKey("llm_cleanup_timeout_sec"), 60)
 +val LlmCleanupTemperature = SettingsKey(floatPreferencesKey("llm_cleanup_temperature"), 0.2f)
 +
++/** ParakeetBoard: prompts added later; appended once to an existing saved list. */
++val AddedLlmPromptsV2 = listOf(
++    "Shorten while keeping all key information. Keep the original tone.",
++    "Rewrite in a formal, professional tone. Keep all information.",
++    "Fix speech-to-text errors, especially medical terms, drug names and abbreviations. Do not change the wording otherwise.",
++    "Format as a clinical note using the headings HPI, ROS, Exam, Assessment and Plan where the text has that information. Do not add anything that is not in the text.",
++)
++const val LLM_PROMPTS_VERSION = 2
++val LlmCleanupPromptsVersion = SettingsKey(intPreferencesKey("llm_cleanup_prompts_version"), 1)
++
 +val DefaultLlmPrompts = listOf(
 +    "Correct grammar, spelling and punctuation. Do not change the meaning or wording otherwise.",
 +    "Restructure into clear, well-organized paragraphs. Keep all information.",
 +    "Convert into concise bullet points. Keep all information.",
-+)
++) + AddedLlmPromptsV2
++
 +
 +val LlmCleanupPrompts = SettingsKey(
 +    stringPreferencesKey("llm_cleanup_prompts"),
@@ -3427,10 +3563,18 @@ index 06b9ef06b..f0846ca20 100644
                  stringResource(R.string.credits_menu_header_text),
                  style = Typography.Body.RegularMl
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt
-index 986ebbbbe..f728d3f8f 100644
+index 986ebbbbe..71ddaf8bf 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Help.kt
-@@ -21,8 +21,6 @@ import org.futo.inputmethod.latin.uix.settings.Tip
+@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
+ import kotlinx.coroutines.runBlocking
+ import org.futo.inputmethod.latin.BuildConfig
+ import org.futo.inputmethod.latin.R
++import org.futo.inputmethod.latin.uix.CrashLog
+ import org.futo.inputmethod.latin.uix.getSetting
+ import org.futo.inputmethod.latin.uix.setSetting
+ import org.futo.inputmethod.latin.uix.settings.NavigationItem
+@@ -21,8 +22,6 @@ import org.futo.inputmethod.latin.uix.settings.Tip
  import org.futo.inputmethod.latin.uix.settings.UserSetting
  import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
  import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
@@ -3439,7 +3583,7 @@ index 986ebbbbe..f728d3f8f 100644
  
  internal fun Context.copyToClipboard(text: CharSequence, label: String = "Copied Text") {
      val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-@@ -82,60 +80,8 @@ val HelpMenu = UserSettingsMenu(
+@@ -82,60 +81,49 @@ val HelpMenu = UserSettingsMenu(
              )
          },
          userSettingDecorationOnly {
@@ -3456,9 +3600,48 @@ index 986ebbbbe..f728d3f8f 100644
 -            style = NavigationItemStyle.Misc,
 -            navigate = { nav ->
 -                nav.context.openURI("https://futo.tech/")
--            }
++        // ParakeetBoard: last crash, saved on the phone by CrashLog.
++        UserSetting(
++            name = R.string.parakeetboard_crash_report_title
++        ) {
++            val context = LocalContext.current
++            val report = remember { mutableStateOf(CrashLog.read(context)) }
++            val current = report.value
++            if (current == null) {
++                NavigationItem(
++                    title = stringResource(R.string.parakeetboard_crash_report_title),
++                    subtitle = stringResource(R.string.parakeetboard_crash_report_none),
++                    style = NavigationItemStyle.MiscNoArrow,
++                    navigate = { report.value = CrashLog.read(context) }
++                )
++            } else {
++                val firstLines = current.lineSequence().drop(1).take(2).joinToString("\n")
++                NavigationItem(
++                    title = stringResource(R.string.parakeetboard_crash_report_share),
++                    subtitle = firstLines,
++                    style = NavigationItemStyle.Misc,
++                    navigate = { CrashLog.share(context, current) }
++                )
++                NavigationItem(
++                    title = stringResource(R.string.parakeetboard_crash_report_copy),
++                    style = NavigationItemStyle.MiscNoArrow,
++                    navigate = {
++                        context.copyToClipboard(current, "ParakeetBoard crash report")
++                        Toast.makeText(context, R.string.parakeetboard_crash_report_copied, Toast.LENGTH_SHORT).show()
++                    }
++                )
++                NavigationItem(
++                    title = stringResource(R.string.parakeetboard_crash_report_clear),
++                    style = NavigationItemStyle.MiscNoArrow,
++                    navigate = {
++                        CrashLog.clear(context)
++                        report.value = null
++                    }
++                )
+             }
 -        ).copy(searchTags = R.string.help_menu_website_tags),
--
++        },
+ 
 -        userSettingNavigationItem(
 -            title = R.string.help_menu_documentation,
 -            subtitle = R.string.help_menu_documentation_subtitle,
@@ -3781,14 +3964,14 @@ index 29ac80332..c2904c030 100644
          userSettingToggleDataStore(
              title = R.string.voice_input_settings_indication_sounds,
 diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt b/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
-index 35528ed5f..2bf1a97d6 100644
+index 35528ed5f..cb50e68d2 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
 @@ -27,6 +27,7 @@ import org.futo.inputmethod.latin.uix.theme.presets.Sunflower
  import org.futo.inputmethod.latin.uix.theme.presets.VoiceInputTheme
  import org.futo.inputmethod.latin.uix.theme.presets.DevTheme
  import org.futo.inputmethod.latin.uix.theme.presets.HighContrastYellow
-+import org.futo.inputmethod.latin.uix.theme.presets.Kavya
++import org.futo.inputmethod.latin.uix.theme.presets.NeonYellow
  
  data class ThemeOption(
      val dynamic: Boolean,
@@ -3796,16 +3979,16 @@ index 35528ed5f..2bf1a97d6 100644
  )
  
  val ThemeOptions = mapOf(
-+    Kavya.key to Kavya,
++    NeonYellow.key to NeonYellow,
      DefaultDarkScheme.key to DefaultDarkScheme,
      DefaultLightScheme.key to DefaultLightScheme,
  
-diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/presets/Kavya.kt b/java/src/org/futo/inputmethod/latin/uix/theme/presets/Kavya.kt
+diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/presets/NeonYellow.kt b/java/src/org/futo/inputmethod/latin/uix/theme/presets/NeonYellow.kt
 new file mode 100644
-index 000000000..a8ad10081
+index 000000000..335eaba80
 --- /dev/null
-+++ b/java/src/org/futo/inputmethod/latin/uix/theme/presets/Kavya.kt
-@@ -0,0 +1,74 @@
++++ b/java/src/org/futo/inputmethod/latin/uix/theme/presets/NeonYellow.kt
+@@ -0,0 +1,68 @@
 +package org.futo.inputmethod.latin.uix.theme.presets
 +
 +import androidx.compose.runtime.Composable
@@ -3813,72 +3996,66 @@ index 000000000..a8ad10081
 +import androidx.compose.ui.tooling.preview.Preview
 +import org.futo.inputmethod.latin.R
 +import org.futo.inputmethod.latin.uix.extendedDarkColorScheme
-+import org.futo.inputmethod.latin.uix.theme.AdvancedThemeOptions
 +import org.futo.inputmethod.latin.uix.theme.ThemeOption
 +import org.futo.inputmethod.latin.uix.theme.selector.ThemePreview
 +
-+// ParakeetBoard: "Kavya Theme". Near-black background, warm dark grey letter keys,
-+// darker function keys (shift, backspace, symbols, enter) and white labels.
-+private val letterKey = Color(0xFF38302E)
-+private val functionKey = Color(0xFF201B18)
-+private val label = Color(0xFFF7F2EF)
-+private val background = Color(0xFF0A0A0A)
++// ParakeetBoard: AMOLED black with neon yellow labels and cyan accents.
++private val neonYellow = Color(0xFFFCEE0A)
++private val neonCyan = Color(0xFF00F0FF)
++private val black = Color(0xFF000000)
 +
-+private val kavyaScheme = extendedDarkColorScheme(
-+    primary = functionKey, // enter key background
-+    onPrimary = label,
-+    primaryContainer = Color(0xFF4A403D),
-+    onPrimaryContainer = label,
-+    secondary = Color(0xFF5E5350), // shift when locked
-+    onSecondary = label,
-+    secondaryContainer = Color(0xFF4A403D),
-+    onSecondaryContainer = label,
-+    tertiary = Color(0xFFD9CFCB),
-+    onTertiary = Color(0xFF2A2422),
-+    tertiaryContainer = Color(0xFF4A403D),
-+    onTertiaryContainer = label,
-+    error = Color(0xFFFF8A80),
-+    onError = Color(0xFF3A0B07),
-+    errorContainer = Color(0xFF8C1D18),
++private val neonScheme = extendedDarkColorScheme(
++    primary = neonYellow, // enter key, swipe trail
++    onPrimary = black,
++    primaryContainer = Color(0xFF3A3600),
++    onPrimaryContainer = neonYellow,
++    secondary = neonCyan, // shift when locked
++    onSecondary = black,
++    secondaryContainer = Color(0xFF003A3D),
++    onSecondaryContainer = neonCyan,
++    tertiary = Color(0xFFFF003C),
++    onTertiary = black,
++    tertiaryContainer = Color(0xFF3D000E),
++    onTertiaryContainer = Color(0xFFFF6B8A),
++    error = Color(0xFFFF5A5A),
++    onError = black,
++    errorContainer = Color(0xFF5C0F0F),
 +    onErrorContainer = Color(0xFFFFDAD6),
-+    outline = Color(0xFF8C827E),
-+    outlineVariant = Color(0xFF3E3A37),
-+    surface = background,
-+    onSurface = label,
-+    onSurfaceVariant = Color(0xFFA89F9B),
-+    surfaceContainerHighest = Color(0xFF2A2422),
-+    shadow = Color.Black.copy(alpha = 0.7f),
-+    keyboardSurface = background,
-+    keyboardSurfaceDim = functionKey,
-+    keyboardContainer = letterKey,
-+    keyboardContainerVariant = functionKey,
-+    onKeyboardContainer = label,
-+    keyboardPress = Color(0xFF4A403D),
-+    keyboardFade0 = background,
-+    keyboardFade1 = background,
-+    primaryTransparent = Color(0xFF8C827E).copy(alpha = 0.3f),
-+    onSurfaceTransparent = label.copy(alpha = 0.1f),
-+    keyboardContainerPressed = Color(0xFF5E5350),
-+    onKeyboardContainerPressed = label,
-+    navigationBarColor = background,
-+).let {
-+    // Keys always drawn with backgrounds, regardless of the "key borders" setting.
-+    it.copy(extended = it.extended.copy(advancedThemeOptions = AdvancedThemeOptions(keyBorders = true)))
-+}
++    outline = Color(0xFF8A8205),
++    outlineVariant = Color(0xFF2E2B02),
++    surface = black,
++    onSurface = neonYellow,
++    onSurfaceVariant = Color(0xFFC9BE08),
++    surfaceContainerHighest = Color(0xFF1A1A1A),
++    shadow = black.copy(alpha = 0.7f),
++    keyboardSurface = black,
++    keyboardSurfaceDim = black,
++    keyboardContainer = Color(0xFF121212),
++    keyboardContainerVariant = Color(0xFF1E1E1E),
++    onKeyboardContainer = neonYellow,
++    keyboardPress = Color(0xFF2A2700),
++    keyboardFade0 = black,
++    keyboardFade1 = black,
++    primaryTransparent = neonYellow.copy(alpha = 0.3f),
++    onSurfaceTransparent = neonYellow.copy(alpha = 0.1f),
++    keyboardContainerPressed = Color(0xFF3A3600),
++    onKeyboardContainerPressed = neonYellow,
++    navigationBarColor = black,
++)
 +
-+val Kavya = ThemeOption(
++val NeonYellow = ThemeOption(
 +    dynamic = false,
-+    key = "Kavya",
-+    name = R.string.theme_kavya,
++    key = "NeonYellow",
++    name = R.string.theme_neon_yellow,
 +    available = { true }
 +) {
-+    kavyaScheme
++    neonScheme
 +}
 +
 +@Composable
 +@Preview
 +private fun PreviewTheme() {
-+    ThemePreview(Kavya)
++    ThemePreview(NeonYellow)
 +}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/selector/ThemePicker.kt b/java/src/org/futo/inputmethod/latin/uix/theme/selector/ThemePicker.kt
 index 1bef3abdb..7246256c9 100644
@@ -3910,6 +4087,72 @@ index 51eac535f..d85037cce 100644
          TemplateSpaceKey,
          TemplateOptionalZWNJKey,
          TemplatePeriodKey,
+diff --git a/java/stable/java/org/futo/inputmethod/latin/CrashLoggingApplication.kt b/java/stable/java/org/futo/inputmethod/latin/CrashLoggingApplication.kt
+index 4998b5d0a..6223265a7 100644
+--- a/java/stable/java/org/futo/inputmethod/latin/CrashLoggingApplication.kt
++++ b/java/stable/java/org/futo/inputmethod/latin/CrashLoggingApplication.kt
+@@ -33,6 +33,9 @@ class CrashLoggingApplication : Application() /*, Configuration.Provider*/ {
+     override fun attachBaseContext(base: Context?) {
+         super.attachBaseContext(base)
+ 
++        // ParakeetBoard: crashes are saved on the phone (Help & Feedback > Last crash report).
++        org.futo.inputmethod.latin.uix.CrashLog.install(this)
++
+         if(isDirectBootUnlocked) {
+             try {
+                 if (getSharedPreferences("migrate", MODE_PRIVATE).getBoolean(
+@@ -53,50 +56,7 @@ class CrashLoggingApplication : Application() /*, Configuration.Provider*/ {
+ 
+         if(BuildConfig.DEBUG) return
+ 
+-        val userManager = getSystemService(Context.USER_SERVICE) as UserManager
+-        if(userManager.isUserUnlocked) {
+-            println("Initializing ACRA, as user is unlocked")
+-            initAcra {
+-                reportFormat = StringFormat.JSON
+-
+-                dialog {
+-                    text = getString(
+-                        //if(BuildConfig.ENABLE_ACRA) {
+-                        //    R.string.crashed_text
+-                        //} else {
+-                        R.string.crashed_text_email
+-                        //}
+-                    )
+-                    title = getString(R.string.crashed_title)
+-                    positiveButtonText = getString(R.string.crash_report_accept)
+-                    negativeButtonText = getString(R.string.crash_report_reject)
+-                    resTheme = android.R.style.Theme_DeviceDefault_Dialog
+-                }
+-
+-
+-                //if(BuildConfig.ENABLE_ACRA) {
+-                //    httpSender {
+-                //        uri = BuildConfig.ACRA_URL
+-                //        basicAuthLogin = BuildConfig.ACRA_USER
+-                //        basicAuthPassword = BuildConfig.ACRA_PASSWORD
+-                //        httpMethod = HttpSender.Method.POST
+-                //    }
+-                //} else {
+-                mailSender {
+-                    mailTo = "keyboard@futo.org"
+-                    reportAsFile = true
+-                    reportFileName = "Crash.txt"
+-                    subject = "Keyboard Crash Report"
+-                    body =
+-                        "I experienced this crash. My version: ${BuildConfig.VERSION_NAME}.\n\n(Enter details here if necessary)"
+-                }
+-                //}
+-            }
+-
+-            acraInitialized = true
+-        } else {
+-            println("Skipping ACRA, as user is locked")
+-        }
++        // ParakeetBoard: ACRA (crash dialog that emailed keyboard@futo.org) is not initialized.
+     }
+ 
+     companion object {
 diff --git a/proguard-rules.pro b/proguard-rules.pro
 index a711254bf..66ff155cc 100644
 --- a/proguard-rules.pro

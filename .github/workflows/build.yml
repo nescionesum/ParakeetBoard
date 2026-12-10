@@ -3,12 +3,14 @@ name: Build ParakeetBoard
 # Builds the APK in GitHub's cloud and attaches it to a GitHub Release.
 # Obtainium watches the Releases page and offers each new APK as an update.
 #
-# A build starts whenever the patch or this workflow changes on main, or manually from
-# "Run workflow" on the Actions tab. Every successful build becomes Release v0.1.<run>.
+# A build starts whenever the patch or this workflow changes on main or a claude/* branch, or
+# manually from "Run workflow" on the Actions tab. Successful builds of main become Release
+# v0.1.<run>; branch builds only upload the APK as a workflow artifact.
 
 on:
   push:
-    branches: [main]
+    # Branch pushes only compile-check (no Release); main pushes publish a Release.
+    branches: [main, 'claude/**']
     paths:
       - parakeetboard.patch
       - .github/workflows/build.yml
@@ -95,6 +97,7 @@ jobs:
           path: out/*.apk
 
       - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
