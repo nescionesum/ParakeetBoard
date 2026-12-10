@@ -1,6 +1,6 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..6ebf8912d
+index 000000000..6eb0e650f
 --- /dev/null
 +++ b/PARAKEETBOARD.md
 @@ -0,0 +1,83 @@
@@ -39,7 +39,7 @@ index 000000000..6ebf8912d
 +  Blocked in password and incognito fields and while the device is locked.
 +  Manifest: `usesCleartextTraffic="true"` (plain HTTP to a LAN server inside the VPN) and
 +  `ACCESS_NETWORK_STATE` (to check that a VPN is up; FUTO removes it by default).
-+- "Neon Yellow (AMOLED)" theme (`theme/presets/NeonYellow.kt`): black keys, #FCEE0A labels,
++- "Neon (AMOLED)" theme (`theme/presets/NeonYellow.kt`): dark keys always shown, semi-bold #DFFF00 yellow-green labels,
 +  cyan accents. Swipe trail falls back to the label color when primary is near-black.
 +- Crash log (`uix/CrashLog.kt`): uncaught exceptions are written to app storage. Help &
 +  Feedback shows Share / Copy / Clear. ACRA is not initialized; nothing is sent anywhere.
@@ -2407,7 +2407,7 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..5de31fbf4
+index 000000000..ede6d0e86
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
 @@ -0,0 +1,29 @@
@@ -2415,7 +2415,7 @@ index 000000000..5de31fbf4
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
 +    <string name="parakeetboard_fork_notice" translatable="false">ParakeetBoard is a fork of FUTO Keyboard, modified by nescionesum.</string>
-+    <string name="theme_neon_yellow" translatable="false">Neon Yellow (AMOLED)</string>
++    <string name="theme_neon_yellow" translatable="false">Neon (AMOLED)</string>
 +    <string name="action_llm_cleanup_title" translatable="false">LLM Cleanup</string>
 +    <string name="action_llm_cleanup_settings_title" translatable="false">LLM Cleanup</string>
 +    <string name="action_llm_cleanup_enable" translatable="false">Enable LLM Cleanup</string>
@@ -4465,10 +4465,10 @@ index 35528ed5f..cb50e68d2 100644
  
 diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/presets/NeonYellow.kt b/java/src/org/futo/inputmethod/latin/uix/theme/presets/NeonYellow.kt
 new file mode 100644
-index 000000000..335eaba80
+index 000000000..7f44c0329
 --- /dev/null
 +++ b/java/src/org/futo/inputmethod/latin/uix/theme/presets/NeonYellow.kt
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,76 @@
 +package org.futo.inputmethod.latin.uix.theme.presets
 +
 +import androidx.compose.runtime.Composable
@@ -4476,18 +4476,19 @@ index 000000000..335eaba80
 +import androidx.compose.ui.tooling.preview.Preview
 +import org.futo.inputmethod.latin.R
 +import org.futo.inputmethod.latin.uix.extendedDarkColorScheme
++import org.futo.inputmethod.latin.uix.theme.AdvancedThemeOptions
 +import org.futo.inputmethod.latin.uix.theme.ThemeOption
 +import org.futo.inputmethod.latin.uix.theme.selector.ThemePreview
 +
-+// ParakeetBoard: AMOLED black with neon yellow labels and cyan accents.
-+private val neonYellow = Color(0xFFFCEE0A)
++// ParakeetBoard: AMOLED black, dark keys, neon yellow-green labels, cyan accents.
++private val neonYellow = Color(0xFFDFFF00)
 +private val neonCyan = Color(0xFF00F0FF)
 +private val black = Color(0xFF000000)
 +
 +private val neonScheme = extendedDarkColorScheme(
 +    primary = neonYellow, // enter key, swipe trail
 +    onPrimary = black,
-+    primaryContainer = Color(0xFF3A3600),
++    primaryContainer = Color(0xFF2F3800),
 +    onPrimaryContainer = neonYellow,
 +    secondary = neonCyan, // shift when locked
 +    onSecondary = black,
@@ -4501,26 +4502,33 @@ index 000000000..335eaba80
 +    onError = black,
 +    errorContainer = Color(0xFF5C0F0F),
 +    onErrorContainer = Color(0xFFFFDAD6),
-+    outline = Color(0xFF8A8205),
-+    outlineVariant = Color(0xFF2E2B02),
++    outline = Color(0xFF7F9200),
++    outlineVariant = Color(0xFF263000),
 +    surface = black,
 +    onSurface = neonYellow,
-+    onSurfaceVariant = Color(0xFFC9BE08),
++    onSurfaceVariant = Color(0xFFB8D400),
 +    surfaceContainerHighest = Color(0xFF1A1A1A),
 +    shadow = black.copy(alpha = 0.7f),
 +    keyboardSurface = black,
 +    keyboardSurfaceDim = black,
-+    keyboardContainer = Color(0xFF121212),
-+    keyboardContainerVariant = Color(0xFF1E1E1E),
++    keyboardContainer = Color(0xFF161616),
++    keyboardContainerVariant = Color(0xFF222222),
 +    onKeyboardContainer = neonYellow,
-+    keyboardPress = Color(0xFF2A2700),
++    keyboardPress = Color(0xFF283000),
 +    keyboardFade0 = black,
 +    keyboardFade1 = black,
 +    primaryTransparent = neonYellow.copy(alpha = 0.3f),
 +    onSurfaceTransparent = neonYellow.copy(alpha = 0.1f),
-+    keyboardContainerPressed = Color(0xFF3A3600),
++    keyboardContainerPressed = Color(0xFF3A4600),
 +    onKeyboardContainerPressed = neonYellow,
 +    navigationBarColor = black,
++)
++
++// Always draw dark key backgrounds (even if "Key borders" is off) and use semi-bold labels.
++private val neonTheme = neonScheme.copy(
++    extended = neonScheme.extended.copy(
++        advancedThemeOptions = AdvancedThemeOptions(keyBorders = true, textWeight = 600f)
++    )
 +)
 +
 +val NeonYellow = ThemeOption(
@@ -4529,7 +4537,7 @@ index 000000000..335eaba80
 +    name = R.string.theme_neon_yellow,
 +    available = { true }
 +) {
-+    neonScheme
++    neonTheme
 +}
 +
 +@Composable
