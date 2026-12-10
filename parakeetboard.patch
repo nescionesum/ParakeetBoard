@@ -1,9 +1,9 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..7efb3cc37
+index 000000000..b282acddc
 --- /dev/null
 +++ b/PARAKEETBOARD.md
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,70 @@
 +# ParakeetBoard
 +
 +Personal, non-commercial fork of FUTO Keyboard that adds NVIDIA Parakeet voice input
@@ -41,9 +41,6 @@ index 000000000..7efb3cc37
 +  `ACCESS_NETWORK_STATE` (to check that a VPN is up; FUTO removes it by default).
 +- "Kavya Theme" (`theme/presets/Kavya.kt`): near-black background, warm grey letter keys,
 +  darker function keys. Swipe trail falls back to the label color when primary is near-black.
-+- Action key sits left of the comma (`v2keyboard/Keyboard.kt`, `DefaultBottomRow`).
-+- "Proton Pass" action (`actions/ProtonPassAction.kt`) replaces the language switch action;
-+  saved `switch_language` entries are migrated to it. Opens `proton.android.pass`.
 +
 +## Models
 +
@@ -185,7 +182,7 @@ index b569e2d6b..21ce2861f 100644
              buildConfigField "String", "BRANCH", "\"${getBranch()}\""
  
 diff --git a/java/AndroidManifest.xml b/java/AndroidManifest.xml
-index db1ed1a0c..01d37b45d 100644
+index db1ed1a0c..798745627 100644
 --- a/java/AndroidManifest.xml
 +++ b/java/AndroidManifest.xml
 @@ -17,6 +17,8 @@
@@ -210,15 +207,6 @@ index db1ed1a0c..01d37b45d 100644
           android:icon="@mipmap/ic_launcher"
           android:roundIcon="@mipmap/ic_launcher_round"
           android:supportsRtl="true"
-@@ -225,5 +229,8 @@
-         <intent>
-             <action android:name="android.view.InputMethod" />
-         </intent>
-+        <!-- ParakeetBoard: Proton Pass action -->
-+        <package android:name="proton.android.pass" />
-+        <package android:name="proton.android.pass.fdroid" />
-     </queries>
- </manifest>
 diff --git a/java/res/drawable/ic_launcher_foreground.xml b/java/res/drawable/ic_launcher_foreground.xml
 index ff7b15db0..9ecb5c28e 100644
 --- a/java/res/drawable/ic_launcher_foreground.xml
@@ -338,29 +326,6 @@ index 000000000..503dd50d3
 +      android:fillColor="#00000000"
 +      android:strokeColor="#ffffff"
 +      android:strokeLineCap="round"/>
-+</vector>
-diff --git a/java/res/drawable/proton_pass_key.xml b/java/res/drawable/proton_pass_key.xml
-new file mode 100644
-index 000000000..5b113fc03
---- /dev/null
-+++ b/java/res/drawable/proton_pass_key.xml
-@@ -0,0 +1,17 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<!-- ParakeetBoard: generic key icon for the Proton Pass action. -->
-+<vector xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:width="26dp"
-+    android:height="26dp"
-+    android:viewportWidth="26"
-+    android:viewportHeight="26">
-+  <group android:translateX="1" android:translateY="1">
-+    <path
-+        android:pathData="M21,2L19,4M11.39,11.61A5.5,5.5 0,1 1,3.61 19.39A5.5,5.5 0,0 1,11.39 11.61ZM11.39,11.61L15.5,7.5M15.5,7.5L18.5,10.5L22,7L19,4M15.5,7.5L19,4"
-+        android:strokeLineJoin="round"
-+        android:strokeWidth="2"
-+        android:fillColor="#00000000"
-+        android:strokeColor="#FFFFFF"
-+        android:strokeLineCap="round"/>
-+  </group>
 +</vector>
 diff --git a/java/res/mipmap-hdpi/ic_launcher.png b/java/res/mipmap-hdpi/ic_launcher.png
 index 08f32206d84a4a24ceace410ac49264400a20146..919cf32305bbdbb63fd0a7f99deb6e55df2e45a8 100644
@@ -2395,10 +2360,10 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..b096a0500
+index 000000000..fb468a00b
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,15 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
@@ -2413,8 +2378,6 @@ index 000000000..b096a0500
 +    <string name="action_llm_cleanup_timeout" translatable="false">Timeout</string>
 +    <string name="action_llm_cleanup_temperature" translatable="false">Temperature</string>
 +    <string name="action_llm_cleanup_prompts" translatable="false">Saved prompts</string>
-+    <string name="action_proton_pass_title" translatable="false">Proton Pass</string>
-+    <string name="action_proton_pass_not_installed" translatable="false">Proton Pass is not installed</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..b502751f8 100644
@@ -2561,46 +2524,8 @@ index ef230eecb..292b9fdca 100644
 +    key = stringPreferencesKey("parakeetboard_sherpa_model_id"),
 +    default = "parakeet-v2"
 +)
-diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/ProtonPassAction.kt b/java/src/org/futo/inputmethod/latin/uix/actions/ProtonPassAction.kt
-new file mode 100644
-index 000000000..f7281ff2c
---- /dev/null
-+++ b/java/src/org/futo/inputmethod/latin/uix/actions/ProtonPassAction.kt
-@@ -0,0 +1,32 @@
-+package org.futo.inputmethod.latin.uix.actions
-+
-+import android.content.Intent
-+import android.widget.Toast
-+import org.futo.inputmethod.latin.R
-+import org.futo.inputmethod.latin.uix.Action
-+
-+// ParakeetBoard: opens Proton Pass. Replaces the language switch action.
-+// Package ids must also be listed under <queries> in AndroidManifest.xml.
-+private val ProtonPassPackages = listOf("proton.android.pass", "proton.android.pass.fdroid")
-+
-+val ProtonPassAction = Action(
-+    icon = R.drawable.proton_pass_key,
-+    name = R.string.action_proton_pass_title,
-+    simplePressImpl = { manager, _ ->
-+        val context = manager.getContext()
-+        val intent = ProtonPassPackages.firstNotNullOfOrNull {
-+            context.packageManager.getLaunchIntentForPackage(it)
-+        }
-+        if (intent == null) {
-+            Toast.makeText(context, R.string.action_proton_pass_not_installed, Toast.LENGTH_SHORT).show()
-+        } else {
-+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-+            try {
-+                context.startActivity(intent)
-+            } catch (e: Exception) {
-+                Toast.makeText(context, R.string.action_proton_pass_not_installed, Toast.LENGTH_SHORT).show()
-+            }
-+        }
-+    },
-+    windowImpl = null,
-+)
 diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt b/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
-index 75f2f974d..c9f6d4ba5 100644
+index 75f2f974d..85a8f56c9 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
 @@ -15,6 +15,7 @@ import org.futo.inputmethod.latin.uix.SettingsKey
@@ -2611,15 +2536,6 @@ index 75f2f974d..c9f6d4ba5 100644
  import org.futo.inputmethod.latin.uix.getSetting
  import org.futo.inputmethod.latin.uix.setSettingBlocking
  
-@@ -29,7 +30,7 @@ val AllActionsMap = mapOf(
-     "redo" to RedoAction,
-     "voice_input" to VoiceInputAction,
-     "system_voice_input" to SystemVoiceInputAction,
--    "switch_language" to SwitchLanguageAction,
-+    "proton_pass" to ProtonPassAction,
-     "clipboard_history" to ClipboardHistoryAction,
-     "mem_dbg" to MemoryDebugAction,
-     "cut" to CutAction,
 @@ -43,6 +44,7 @@ val AllActionsMap = mapOf(
      "left" to ArrowLeftAction,
      "right" to ArrowRightAction,
@@ -2628,34 +2544,6 @@ index 75f2f974d..c9f6d4ba5 100644
  )
  
  val ActionToId = AllActionsMap.entries.associate { it.value to it.key }
-@@ -153,8 +155,11 @@ fun ActionEditorItem.stringRepresentation(): String = when(this) {
- 
- fun List<ActionEditorItem>.serializeActionEditorItemListToString(): String = joinToString { it.stringRepresentation() }
- 
-+// ParakeetBoard: saved settings from before Proton Pass replaced the language switch action.
-+private fun migrateActionId(id: String): String = if(id == "switch_language") "proton_pass" else id
-+
- fun String.toActionEditorItems() : List<ActionEditorItem> = split(",").mapNotNull {
--    val v = it.trimStart()
-+    val v = migrateActionId(it.trimStart())
-     when {
-         ActionCategorySepNames.containsKey(v) -> ActionEditorItem.Separator(ActionCategorySepNames[v]!!)
-         AllActionsMap.containsKey(v) -> ActionEditorItem.Item(AllActionsMap[v]!!)
-@@ -259,12 +264,12 @@ fun List<Action>.serializeActionListToString(): String = joinToString(separator
-     AllActionsMap.entries.find { it.value == action }!!.key
- }
- 
--fun String.toActionList(): List<Action> = split(",").mapNotNull { AllActionsMap[it.trim()] }
-+fun String.toActionList(): List<Action> = split(",").mapNotNull { AllActionsMap[migrateActionId(it.trim())] }
- 
- val DefaultActionSettings = mapOf(
-     ActionCategory.ActionKey to listOf(EmojiAction),
-     ActionCategory.PinnedKey to listOf(VoiceInputAction),
--    ActionCategory.Favorites to listOfNotNull(if(IsDebug) MemoryDebugAction else null, SwitchLanguageAction, UndoAction, RedoAction, TextEditAction, ClipboardHistoryAction, ThemeAction, KeyboardModeAction),
-+    ActionCategory.Favorites to listOfNotNull(if(IsDebug) MemoryDebugAction else null, ProtonPassAction, UndoAction, RedoAction, TextEditAction, ClipboardHistoryAction, ThemeAction, KeyboardModeAction),
-     ActionCategory.More to listOf(), // Remaining actions get populated automatically by ensureWellFormed
-     ActionCategory.Disabled to listOf(MemoryDebugAction, SystemVoiceInputAction, BugViewerAction)
- )
 diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt b/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt
 index b518539e3..674296faa 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt
@@ -3522,88 +3410,6 @@ index 02c53b9dd..9a2f766ad 100644
              }
          }
      }
-diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Actions.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Actions.kt
-index 025e17f5f..f1e48401e 100644
---- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Actions.kt
-+++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Actions.kt
-@@ -13,7 +13,6 @@ import org.futo.inputmethod.latin.uix.actions.ActionsEditor
- import org.futo.inputmethod.latin.uix.actions.ActionsSettings
- import org.futo.inputmethod.latin.uix.actions.AllActionsMap
- import org.futo.inputmethod.latin.uix.actions.EmojiAction
--import org.futo.inputmethod.latin.uix.actions.SwitchLanguageAction
- import org.futo.inputmethod.latin.uix.actions.ensureWellFormed
- import org.futo.inputmethod.latin.uix.actions.toActionEditorItems
- import org.futo.inputmethod.latin.uix.actions.toActionMap
-@@ -85,69 +84,6 @@ val ActionsScreen = UserSettingsMenu(
-             )
-         },
- 
--        UserSetting(
--            name = R.string.action_settings_quick_option_language_switch_key,
--            subtitle = R.string.action_settings_quick_option_language_switch_key_subtitle,
--            visibilityCheck = {
--                // Do not show the language key setting if action key is disabled entirely.
--                val actionMap = useDataStoreValue(ActionsSettings)
--                    .toActionEditorItems()
--                    .ensureWellFormed()
--                    .toActionMap()
--
--                val currActionKey = actionMap[ActionCategory.ActionKey]?.firstOrNull()
--
--                currActionKey != null
--            }
--        ) {
--            val context = LocalContext.current
--            val actionMap = useDataStoreValue(ActionsSettings)
--                .toActionEditorItems()
--                .ensureWellFormed()
--                .toActionMap()
--
--            val currActionKey = actionMap[ActionCategory.ActionKey]?.firstOrNull()
--            val isLanguageKeyEnabled = currActionKey == SwitchLanguageAction
--
--            SettingToggleRaw(
--                title = stringResource(R.string.action_settings_quick_option_language_switch_key),
--                subtitle = stringResource(R.string.action_settings_quick_option_language_switch_key_subtitle),
--                enabled = isLanguageKeyEnabled,
--                disabled = currActionKey == null,
--                setValue = { to ->
--                    var actionMap = context.getSetting(ActionsSettings)
--                        .toActionEditorItems()
--                        .ensureWellFormed()
--                        .toActionMap()
--                        .toMutableMap()
--
--                    if (to) {
--                        // Add old action key to the favorites instead, if there is any.
--                        val prevActionKey = actionMap[ActionCategory.ActionKey]!!
--                        actionMap[ActionCategory.Favorites] =
--                            prevActionKey + actionMap[ActionCategory.Favorites]!!.filter { it != SwitchLanguageAction }
--
--                        // Replace it with switch language action
--                        actionMap[ActionCategory.ActionKey] = listOf(SwitchLanguageAction)
--                    } else {
--                        // Remove language switch key and emoji key completely
--                        actionMap =
--                            actionMap.mapValues { it.value.filter { it != EmojiAction && it != SwitchLanguageAction } }
--                                .toMutableMap()
--
--                        // Reinsert switch language to beginning of favorites
--                        actionMap[ActionCategory.Favorites] =
--                            listOf(SwitchLanguageAction) + actionMap[ActionCategory.Favorites]!!
--
--                        // Reinsert emoji to action key
--                        actionMap[ActionCategory.ActionKey] = listOf(EmojiAction)
--                    }
--
--                    context.updateSettingsWithNewActions(actionMap)
--                }
--            )
--        },
--
-         // TODO: Add a "Show voice input button" toggle
- 
-         userSettingNavigationItem(
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Credits.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Credits.kt
 index 06b9ef06b..f0846ca20 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Credits.kt
