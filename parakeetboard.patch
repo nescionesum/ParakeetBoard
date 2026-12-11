@@ -1,9 +1,9 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..6eb0e650f
+index 000000000..eab716d2c
 --- /dev/null
 +++ b/PARAKEETBOARD.md
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,86 @@
 +# ParakeetBoard
 +
 +Personal, non-commercial fork of FUTO Keyboard that adds NVIDIA Parakeet voice input
@@ -53,6 +53,9 @@ index 000000000..6eb0e650f
 +- LLM Cleanup adds saved prompts (shorten, formal, fix medical dictation, clinical note);
 +  existing prompt lists get them once.
 +- APK built for arm64-v8a only.
++- Settings > Swipe: trail thickness (10-200%) and trail style (solid theme color,
++  see-through theme color, see-through rainbow). `uix/SwipeTrailSettings.kt`,
++  `GestureTrailDrawingPoints.java`.
 +
 +## Models
 +
@@ -2407,10 +2410,10 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..ede6d0e86
+index 000000000..56974504f
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,34 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
@@ -2439,6 +2442,11 @@ index 000000000..ede6d0e86
 +    <string name="action_phrase_mode_title" translatable="false">Phrase dictation</string>
 +    <string name="action_phrase_mode_on" translatable="false">Phrase dictation on: text appears after each pause. Say "new line" or "new paragraph" on its own.</string>
 +    <string name="action_phrase_mode_off" translatable="false">Phrase dictation off: text appears when you stop</string>
++    <string name="swipe_trail_style_title" translatable="false">Swipe trail style</string>
++    <string name="swipe_trail_style_solid" translatable="false">Solid (theme color)</string>
++    <string name="swipe_trail_style_translucent" translatable="false">See-through (theme color)</string>
++    <string name="swipe_trail_style_rainbow" translatable="false">See-through rainbow</string>
++    <string name="swipe_trail_thickness_title" translatable="false">Swipe trail thickness</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..b502751f8 100644
@@ -2495,6 +2503,69 @@ index a515d6561..b502751f8 100644
      <string name="setup_switch_input_methods">Switch Input Methods</string>
  
      <!-- Credits menu -->
+diff --git a/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java b/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java
+index 5478df689..e84771c34 100644
+--- a/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java
++++ b/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java
+@@ -25,6 +25,7 @@ import android.os.SystemClock;
+ 
+ import org.futo.inputmethod.latin.common.Constants;
+ import org.futo.inputmethod.latin.common.ResizableIntArray;
++import org.futo.inputmethod.latin.uix.SwipeTrailPrefs;
+ 
+ /**
+  * This class holds drawing points to represent a gesture trail. The gesture trail may contain
+@@ -186,18 +187,25 @@ final class GestureTrailDrawingPoints {
+         mTrailStartIndex = startIndex;
+ 
+         if (startIndex < trailSize) {
++            // ParakeetBoard: user-selected thickness and style.
++            final float widthScale = SwipeTrailPrefs.thicknessScale();
++            final int trailStyle = SwipeTrailPrefs.style();
++            final boolean rainbow = trailStyle == SwipeTrailPrefs.STYLE_RAINBOW;
++            final int maxAlpha = trailStyle == SwipeTrailPrefs.STYLE_SOLID
++                    ? Constants.Color.ALPHA_OPAQUE : SwipeTrailPrefs.TRANSLUCENT_ALPHA;
++            final float[] hsv = new float[] { 0.0f, 0.8f, 1.0f };
+             paint.setColor(params.mTrailColor);
+             paint.setStyle(Paint.Style.FILL);
+             final RoundedLine roundedLine = mRoundedLine;
+             int p1x = getXCoordValue(xCoords[startIndex]);
+             int p1y = yCoords[startIndex];
+             final int lastTime = sinceDown - eventTimes[startIndex];
+-            float r1 = getWidth(lastTime, params) / 2.0f;
++            float r1 = getWidth(lastTime, params) * widthScale / 2.0f;
+             for (int i = startIndex + 1; i < trailSize; i++) {
+                 final int elapsedTime = sinceDown - eventTimes[i];
+                 final int p2x = getXCoordValue(xCoords[i]);
+                 final int p2y = yCoords[i];
+-                final float r2 = getWidth(elapsedTime, params) / 2.0f;
++                final float r2 = getWidth(elapsedTime, params) * widthScale / 2.0f;
+                 // Draw trail line only when the current point isn't a down point.
+                 if (!isDownEventXCoord(xCoords[i])) {
+                     final float body1 = r1 * params.mTrailBodyRatio;
+@@ -205,7 +213,7 @@ final class GestureTrailDrawingPoints {
+                     final Path path = roundedLine.makePath(p1x, p1y, body1, p2x, p2y, body2);
+                     if (!path.isEmpty()) {
+                         roundedLine.getBounds(mRoundedLineBounds);
+-                        if (params.mTrailShadowEnabled) {
++                        if (params.mTrailShadowEnabled && !rainbow) {
+                             final float shadow2 = r2 * params.mTrailShadowRatio;
+                             paint.setShadowLayer(shadow2, 0.0f, 0.0f, params.mTrailColor);
+                             final int shadowInset = -(int)Math.ceil(shadow2);
+@@ -214,7 +222,12 @@ final class GestureTrailDrawingPoints {
+                         // Take union for the bounds.
+                         outBoundsRect.union(mRoundedLineBounds);
+                         final int alpha = getAlpha(elapsedTime, params);
+-                        paint.setAlpha(alpha);
++                        if (rainbow) {
++                            // Hue follows the time each point was drawn, so colors stay put.
++                            hsv[0] = (float) (((eventTimes[i] / 3) % 360 + 360) % 360);
++                            paint.setColor(Color.HSVToColor(hsv));
++                        }
++                        paint.setAlpha(alpha * maxAlpha / Constants.Color.ALPHA_OPAQUE);
+                         canvas.drawPath(path, paint);
+                     }
+                 }
 diff --git a/java/src/org/futo/inputmethod/latin/Dictionary.java b/java/src/org/futo/inputmethod/latin/Dictionary.java
 index da45b1928..6ca67ff81 100644
 --- a/java/src/org/futo/inputmethod/latin/Dictionary.java
@@ -2871,6 +2942,36 @@ index a65f0f7c9..589203952 100644
      fun tryOpeningCustomMainDictionaryForLocale(context: Context, locale: Locale): ReadOnlyBinaryDictionary? {
          val file = runBlocking { findFileForKind(context, locale, FileKind.Dictionary) } ?: return null
  
+diff --git a/java/src/org/futo/inputmethod/latin/uix/SwipeTrailSettings.kt b/java/src/org/futo/inputmethod/latin/uix/SwipeTrailSettings.kt
+new file mode 100644
+index 000000000..3ac3ad9ba
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/SwipeTrailSettings.kt
+@@ -0,0 +1,24 @@
++package org.futo.inputmethod.latin.uix
++
++import androidx.datastore.preferences.core.intPreferencesKey
++
++// ParakeetBoard: swipe trail thickness and color style.
++val SwipeTrailThickness = SettingsKey(intPreferencesKey("parakeetboard_trail_thickness"), 100)
++val SwipeTrailStyle = SettingsKey(intPreferencesKey("parakeetboard_trail_style"), 0)
++
++object SwipeTrailPrefs {
++    const val STYLE_SOLID = 0
++    const val STYLE_TRANSLUCENT = 1
++    const val STYLE_RAINBOW = 2
++
++    // Alpha used for the see-through styles (0-255).
++    const val TRANSLUCENT_ALPHA = 140
++
++    @JvmStatic
++    fun thicknessScale(): Float =
++        DataStoreHelper.getSetting(SwipeTrailThickness.key, SwipeTrailThickness.default)
++            .coerceIn(10, 200) / 100.0f
++
++    @JvmStatic
++    fun style(): Int = DataStoreHelper.getSetting(SwipeTrailStyle.key, SwipeTrailStyle.default)
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt b/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt
 index ef230eecb..ec9c914a2 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt
@@ -4423,6 +4524,56 @@ index 000000000..950f9f04f
 +        },
 +    ) {}
 +}
+diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Swipe.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Swipe.kt
+index 54a44ec7d..94c581071 100644
+--- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Swipe.kt
++++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Swipe.kt
+@@ -42,6 +42,11 @@ import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
+ import org.futo.inputmethod.latin.uix.LocalNavController
+ import org.futo.inputmethod.latin.uix.SettingsTextEdit
+ import org.futo.inputmethod.latin.uix.SuggestionSeparator
++import org.futo.inputmethod.latin.uix.SwipeTrailPrefs
++import org.futo.inputmethod.latin.uix.SwipeTrailStyle
++import org.futo.inputmethod.latin.uix.SwipeTrailThickness
++import org.futo.inputmethod.latin.uix.settings.SettingSlider
++import kotlin.math.roundToInt
+ import org.futo.inputmethod.latin.uix.getSetting
+ import org.futo.inputmethod.latin.uix.settings.NavigationItem
+ import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
+@@ -274,6 +279,33 @@ val SwipeMenu = UserSettingsMenu(
+             )
+         },
+ 
++        UserSetting(name = R.string.swipe_trail_style_title) {
++            SettingRadio(
++                title = stringResource(R.string.swipe_trail_style_title),
++                options = listOf(
++                    SwipeTrailPrefs.STYLE_SOLID,
++                    SwipeTrailPrefs.STYLE_TRANSLUCENT,
++                    SwipeTrailPrefs.STYLE_RAINBOW
++                ),
++                optionNames = listOf(
++                    stringResource(R.string.swipe_trail_style_solid),
++                    stringResource(R.string.swipe_trail_style_translucent),
++                    stringResource(R.string.swipe_trail_style_rainbow),
++                ),
++                setting = useDataStore(SwipeTrailStyle)
++            )
++        },
++
++        UserSetting(name = R.string.swipe_trail_thickness_title) {
++            SettingSlider(
++                title = stringResource(R.string.swipe_trail_thickness_title),
++                setting = SwipeTrailThickness,
++                range = 10.0f..200.0f,
++                transform = { it.roundToInt() },
++                indicator = { "$it%" },
++            )
++        },
++
+         userSettingDecorationOnly {
+             ScreenTitle(stringResource(R.string.swipe_settings_miscellaneous_title))
+         },
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt
 index 29ac80332..c2904c030 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt
