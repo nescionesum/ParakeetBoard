@@ -1,9 +1,9 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..eab716d2c
+index 000000000..8c479fd93
 --- /dev/null
 +++ b/PARAKEETBOARD.md
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,96 @@
 +# ParakeetBoard
 +
 +Personal, non-commercial fork of FUTO Keyboard that adds NVIDIA Parakeet voice input
@@ -53,6 +53,16 @@ index 000000000..eab716d2c
 +- LLM Cleanup adds saved prompts (shorten, formal, fix medical dictation, clinical note);
 +  existing prompt lists get them once.
 +- APK built for arm64-v8a only.
++- Settings > Typing > Typing accuracy (`uix/TypingTweaks.kt`, `settings/pages/TypingAccuracy.kt`):
++  - Two-thumb rollover (`PointerTracker.onDownEvent`): a new letter press commits letters
++    still held by other fingers.
++  - Weighted touch zones (`KeyDetector.weightedLetterKey`): near letter-key boundaries,
++    Gaussian touch model plus letter-trigram log-probability given the word so far
++    (`res/raw/parakeet_letter_trigrams.bin`, 27x27x26 bytes, -ln(p)*20, built from
++    SUBTLEX-US word counts via npm `subtlex-word-frequencies`). FUTO's dictionary key
++    boosting is folded in as a penalty. Off in password and no-autocorrect fields.
++  - Tap calibration game: timed sentences, accuracy and WPM, per-key tap offsets (key-size
++    units, shrunk toward the overall mean) applied before key detection.
 +- Settings > Swipe: trail thickness (10-200%) and trail style (solid theme color,
 +  see-through theme color, see-through rainbow). `uix/SwipeTrailSettings.kt`,
 +  `GestureTrailDrawingPoints.java`.
@@ -2370,6 +2380,305 @@ zYY~HCEUz6BPrUU=h?|*&C`o!s{-B1z6eZQ6P^AM(=_jbr!b_PZsM8`!S+NBd2R-U1
 z5TR539>%+nk-S$Afv8kPmo33=FhSTu2N(lIHr1zui<B6ylOt<}Yx=PZKO6JyB~T1!
 kN6oSC`rvHceEL9(yLst#Yal3vG_(U`B^4!V#EgRe4??UncmMzZ
 
+diff --git a/java/res/raw/parakeet_letter_trigrams.bin b/java/res/raw/parakeet_letter_trigrams.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..4803a0fa753f84de5d50532115b48328959435cc
+GIT binary patch
+literal 18954
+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
+
+literal 0
+HcmV?d00001
+
 diff --git a/java/res/values/strings-appname.xml b/java/res/values/strings-appname.xml
 index 1134427ab..53a6680d9 100644
 --- a/java/res/values/strings-appname.xml
@@ -2410,10 +2719,10 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..56974504f
+index 000000000..64486fa6a
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,47 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
@@ -2447,6 +2756,19 @@ index 000000000..56974504f
 +    <string name="swipe_trail_style_translucent" translatable="false">See-through (theme color)</string>
 +    <string name="swipe_trail_style_rainbow" translatable="false">See-through rainbow</string>
 +    <string name="swipe_trail_thickness_title" translatable="false">Swipe trail thickness</string>
++    <string name="typing_accuracy_title" translatable="false">Typing accuracy</string>
++    <string name="typing_accuracy_nav_subtitle" translatable="false">Two-thumb rollover, weighted touch zones, tap calibration</string>
++    <string name="typing_accuracy_rollover" translatable="false">Two-thumb rollover</string>
++    <string name="typing_accuracy_rollover_subtitle" translatable="false">When a second letter is pressed while one is still held, enter the first one immediately</string>
++    <string name="typing_accuracy_weighting" translatable="false">Weighted touch zones</string>
++    <string name="typing_accuracy_weighting_subtitle" translatable="false">Near the edge between two letters, prefer the one more likely to come next in English. Off in password fields.</string>
++    <string name="typing_accuracy_offsets" translatable="false">Use tap calibration</string>
++    <string name="typing_accuracy_offsets_subtitle" translatable="false">Shift each key\'s touch area to where you actually tap it</string>
++    <string name="typing_accuracy_game" translatable="false">Tap calibration game</string>
++    <string name="typing_accuracy_game_subtitle" translatable="false">Type a few sentences fast; measures accuracy and speed and learns your tap offsets</string>
++    <string name="typing_accuracy_reset" translatable="false">Reset tap calibration</string>
++    <string name="typing_accuracy_no_offsets" translatable="false">No calibration saved</string>
++    <string name="typing_accuracy_reset_done" translatable="false">Tap calibration reset</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..b502751f8 100644
@@ -2503,6 +2825,137 @@ index a515d6561..b502751f8 100644
      <string name="setup_switch_input_methods">Switch Input Methods</string>
  
      <!-- Credits menu -->
+diff --git a/java/src/org/futo/inputmethod/keyboard/KeyDetector.java b/java/src/org/futo/inputmethod/keyboard/KeyDetector.java
+index dbfc61ca2..eed3ac98f 100644
+--- a/java/src/org/futo/inputmethod/keyboard/KeyDetector.java
++++ b/java/src/org/futo/inputmethod/keyboard/KeyDetector.java
+@@ -16,6 +16,7 @@
+ 
+ package org.futo.inputmethod.keyboard;
+ 
++import org.futo.inputmethod.latin.uix.TypingTweaks;
+ import org.futo.inputmethod.latin.settings.Settings;
+ import org.futo.inputmethod.latin.settings.SettingsValues;
+ 
+@@ -99,8 +100,21 @@ public class KeyDetector {
+         if (mKeyboard == null) {
+             return null;
+         }
+-        final int touchX = getTouchX(x);
+-        final int touchY = getTouchY(y);
++        int touchX = getTouchX(x);
++        int touchY = getTouchY(y);
++
++        // ParakeetBoard: learned per-key tap offsets (alphabet keyboards only).
++        final boolean isAlphabet = mKeyboard.mId != null && mKeyboard.mId.isAlphabetKeyboard();
++        if (isAlphabet) {
++            final Key rawKey = findKeyContaining(touchX, touchY);
++            if (rawKey != null) {
++                final float[] offset = TypingTweaks.offsetFor(rawKey.getCode());
++                if (offset != null) {
++                    touchX = Math.round(touchX - offset[0] * rawKey.getWidth());
++                    touchY = Math.round(touchY - offset[1] * rawKey.getHeight());
++                }
++            }
++        }
+ 
+         float minDistance = Float.POSITIVE_INFINITY;
+         Key primaryKey = null;
+@@ -150,9 +164,65 @@ public class KeyDetector {
+                 primaryKey = key;
+             }
+         }
++
++        // ParakeetBoard: near a boundary between letter keys, prefer the likelier letter.
++        if (isAlphabet && primaryKey != null
++                && TypingTweaks.letterIndex(primaryKey.getCode()) >= 0) {
++            final float strength = TypingTweaks.zoneStrength();
++            if (strength > 0.0f) {
++                final Key weighted = weightedLetterKey(touchX, touchY, strength);
++                if (weighted != null) primaryKey = weighted;
++            }
++        }
+         return primaryKey;
+     }
+ 
++    private Key findKeyContaining(final int touchX, final int touchY) {
++        Key found = null;
++        float minDistance = Float.POSITIVE_INFINITY;
++        for (final Key key : mKeyboard.getNearestKeys(touchX, touchY)) {
++            if (!key.isOnKey(touchX, touchY)) continue;
++            final float distance = key.distanceToCenter(touchX, touchY);
++            if (distance < minDistance) {
++                minDistance = distance;
++                found = key;
++            }
++        }
++        return found;
++    }
++
++    // Gaussian touch model around each key center (sigma = 35% of the key size) combined with
++    // the letter's log-probability given the previous letters of the word.
++    private static final float TOUCH_SIGMA = 0.35f;
++    private static final float MIN_LOG_PRIOR = -6.0f;
++    private static final float NOT_IN_DICTIONARY_PENALTY = -2.0f;
++
++    private Key weightedLetterKey(final int touchX, final int touchY, final float strength) {
++        Key best = null;
++        float bestScore = Float.NEGATIVE_INFINITY;
++        final Set<Integer> boosted = mBoostedCodePoints;
++        for (final Key key : mKeyboard.getNearestKeys(touchX, touchY)) {
++            final int letter = TypingTweaks.letterIndex(key.getCode());
++            if (letter < 0) continue;
++            final int w = key.getWidth();
++            final int h = key.getHeight();
++            if (w <= 0 || h <= 0) continue;
++            if (key.distanceToEdge(touchX, touchY) > 0.5f * Math.min(w, h)) continue;
++            final float dx = (touchX - (key.getX() + w / 2.0f)) / (w * TOUCH_SIGMA);
++            final float dy = (touchY - (key.getY() + h / 2.0f)) / (h * TOUCH_SIGMA);
++            float prior = Math.max(TypingTweaks.logPrior(letter), MIN_LOG_PRIOR);
++            if (boosted != null && !boosted.isEmpty() && !boosted.contains(key.getCode())) {
++                prior += NOT_IN_DICTIONARY_PENALTY;
++            }
++            final float score = -0.5f * (dx * dx + dy * dy) + strength * prior;
++            if (score > bestScore) {
++                bestScore = score;
++                best = key;
++            }
++        }
++        return best;
++    }
++
+     public void updateBoostedCodePoints(@Nullable Set<Integer> validNextCodePoints) {
+         mBoostedCodePoints = validNextCodePoints;
+     }
+diff --git a/java/src/org/futo/inputmethod/keyboard/PointerTracker.java b/java/src/org/futo/inputmethod/keyboard/PointerTracker.java
+index 6469fe1ad..eea1db43c 100644
+--- a/java/src/org/futo/inputmethod/keyboard/PointerTracker.java
++++ b/java/src/org/futo/inputmethod/keyboard/PointerTracker.java
+@@ -677,6 +677,13 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
+             sPointerTrackerQueue.releaseAllPointers(eventTime);
+         }
+         sPointerTrackerQueue.add(this);
++        // ParakeetBoard: two-thumb rollover. A new letter press commits letters still held by
++        // other fingers, so the earlier letter is not lost to its long-press or swipe detection.
++        if (!needsToReleasePointers && !sInGesture && key != null && !key.isModifier()
++                && Character.isLetter(key.getCode()) && sPointerTrackerQueue.size() > 1
++                && org.futo.inputmethod.latin.uix.TypingTweaks.rolloverEnabled()) {
++            sPointerTrackerQueue.releaseAllPointersOlderThan(this, eventTime);
++        }
+         onDownEventInternal(x, y, eventTime);
+ 
+         if (!sGestureEnabler.shouldHandleGesture()) {
+@@ -1192,6 +1199,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
+                 && (currentKey.getCode() == currentRepeatingKeyCode) && !isInDraggingFinger) {
+             return;
+         }
++        if (currentKey != null && org.futo.inputmethod.latin.uix.TapRecorder.isRecording()) {
++            org.futo.inputmethod.latin.uix.TapRecorder.record(mKeyboard, currentKey.getCode(),
++                    mKeyDetector.getTouchX(mStartX), mKeyDetector.getTouchY(mStartY));
++        }
+         detectAndSendKey(currentKey, mKeyX, mKeyY, eventTime);
+         if (isInSlidingKeyInput) {
+             callListenerOnFinishSlidingInput();
 diff --git a/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java b/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java
 index 5478df689..e84771c34 100644
 --- a/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java
@@ -2624,6 +3077,18 @@ index 05912dcfe..202726323 100644
  
          if(usePersonalizedDicts && (forceReloadAllDictionaries || mEmailDictionary == null)) {
              if(mEmailDictionary != null) mEmailDictionary.close();
+diff --git a/java/src/org/futo/inputmethod/latin/LatinIME.kt b/java/src/org/futo/inputmethod/latin/LatinIME.kt
+index 3e933a3a5..6049eb439 100644
+--- a/java/src/org/futo/inputmethod/latin/LatinIME.kt
++++ b/java/src/org/futo/inputmethod/latin/LatinIME.kt
+@@ -392,6 +392,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
+         LayoutManager.init(this)
+ 
+         DataStoreHelper.init(this)
++        org.futo.inputmethod.latin.uix.TypingTweaks.init(this)
+ 
+         val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
+         registerReceiver(unlockReceiver, filter)
 diff --git a/java/src/org/futo/inputmethod/latin/MedicalDictionary.kt b/java/src/org/futo/inputmethod/latin/MedicalDictionary.kt
 new file mode 100644
 index 000000000..1cbcf52e7
@@ -2780,6 +3245,33 @@ index 000000000..b6165a46c
 +            }
 +    }
 +}
+diff --git a/java/src/org/futo/inputmethod/latin/inputlogic/InputLogic.java b/java/src/org/futo/inputmethod/latin/inputlogic/InputLogic.java
+index 2281f4cab..170e55688 100644
+--- a/java/src/org/futo/inputmethod/latin/inputlogic/InputLogic.java
++++ b/java/src/org/futo/inputmethod/latin/inputlogic/InputLogic.java
+@@ -237,6 +237,9 @@ public final class InputLogic {
+         numCursorUpdatesSinceInputStarted = 0;
+         mConnection.finishComposingText(); // On screen rotation in case we were composing, finish composition before resetting
+         mConnection.onStartInput();
++        org.futo.inputmethod.latin.uix.TypingTweaks.setWordContext(
++                settingsValues.mAutoCorrectionEnabledPerTextFieldSettings
++                        && !settingsValues.mInputAttributes.mIsPasswordField ? "" : null);
+         if (!mWordComposer.getTypedWord().isEmpty()) {
+             // For messaging apps that offer send button, the IME does not get the opportunity
+             // to capture the last word. This block should capture those uncommitted words.
+@@ -733,6 +736,12 @@ public final class InputLogic {
+             final boolean wasWordCodePoint
+     ) {
+         Set<Integer> boostedCodePoints = null;
++        // ParakeetBoard: word context for weighted touch zones.
++        final boolean weightingAllowed = settingsValues.mAutoCorrectionEnabledPerTextFieldSettings
++                && !settingsValues.mInputAttributes.mIsPasswordField
++                && !AccessibilityUtils.getInstance().isAccessibilityEnabled();
++        org.futo.inputmethod.latin.uix.TypingTweaks.setWordContext(!weightingAllowed ? null
++                : (mWordComposer.isComposingWord() ? mWordComposer.getTypedWord() : ""));
+         // Require key boosting setting to be enabled
+         if(settingsValues.mUseDictionaryKeyBoosting
+                 // text field must allow autocorrection
 diff --git a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt b/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
 index 6af2ba284..fef9ee319 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/BasicThemeProvider.kt
@@ -2971,6 +3463,199 @@ index 000000000..3ac3ad9ba
 +
 +    @JvmStatic
 +    fun style(): Int = DataStoreHelper.getSetting(SwipeTrailStyle.key, SwipeTrailStyle.default)
++}
+diff --git a/java/src/org/futo/inputmethod/latin/uix/TypingTweaks.kt b/java/src/org/futo/inputmethod/latin/uix/TypingTweaks.kt
+new file mode 100644
+index 000000000..b8822c6e6
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/TypingTweaks.kt
+@@ -0,0 +1,187 @@
++package org.futo.inputmethod.latin.uix
++
++import android.content.Context
++import android.util.Log
++import androidx.datastore.preferences.core.booleanPreferencesKey
++import androidx.datastore.preferences.core.intPreferencesKey
++import androidx.datastore.preferences.core.stringPreferencesKey
++import org.futo.inputmethod.keyboard.Keyboard
++import org.futo.inputmethod.latin.R
++
++// ParakeetBoard typing accuracy features.
++
++/** Commit a held letter as soon as another letter key goes down. */
++val TwoThumbRollover = SettingsKey(booleanPreferencesKey("parakeetboard_two_thumb_rollover"), true)
++
++/** Strength (0-100) of letter-likelihood weighting at key boundaries. 0 = off. */
++val WeightedTouchZones = SettingsKey(intPreferencesKey("parakeetboard_weighted_zones_strength"), 50)
++
++/** Whether learned per-key tap offsets are applied. */
++val TouchOffsetsEnabled = SettingsKey(booleanPreferencesKey("parakeetboard_touch_offsets_enabled"), true)
++
++/** Learned offsets: "a:dx,dy;b:dx,dy" in units of key width / height. */
++val TouchOffsets = SettingsKey(stringPreferencesKey("parakeetboard_touch_offsets"), "")
++
++object TypingTweaks {
++    private const val TAG = "TypingTweaks"
++    private const val MAX_OFFSET = 0.45f
++
++    @Volatile private var table: ByteArray? = null
++
++    // Previous two letters of the current word, 0 = start of word, 1..26 = a..z.
++    @Volatile private var ctxA = 0
++    @Volatile private var ctxB = 0
++    // False in password / no-autocorrect fields and before the first update.
++    @Volatile private var ctxValid = false
++
++    @JvmStatic
++    fun init(context: Context) {
++        if (table != null) return
++        try {
++            table = context.resources.openRawResource(R.raw.parakeet_letter_trigrams).use { it.readBytes() }
++                .takeIf { it.size == 27 * 27 * 26 }
++        } catch (e: Exception) {
++            Log.e(TAG, "Could not load letter table", e)
++        }
++    }
++
++    @JvmStatic
++    fun rolloverEnabled(): Boolean =
++        DataStoreHelper.getSetting(TwoThumbRollover.key, TwoThumbRollover.default)
++
++    @JvmStatic
++    fun zoneStrength(): Float {
++        if (!ctxValid || table == null) return 0.0f
++        return DataStoreHelper.getSetting(WeightedTouchZones.key, WeightedTouchZones.default)
++            .coerceIn(0, 100) / 100.0f
++    }
++
++    /** a..z (either case) to 0..25, anything else to -1. */
++    @JvmStatic
++    fun letterIndex(code: Int): Int {
++        val c = Character.toLowerCase(code)
++        return if (c in 'a'.code..'z'.code) c - 'a'.code else -1
++    }
++
++    /** Pass the word being typed ("" at a word start), or null to disable weighting. */
++    @JvmStatic
++    fun setWordContext(word: CharSequence?) {
++        if (word == null) {
++            ctxValid = false
++            return
++        }
++        var a = 0
++        var b = 0
++        for (i in word.indices) {
++            val l = letterIndex(word[i].code)
++            if (l < 0) {
++                a = 0; b = 0
++            } else {
++                a = b; b = l + 1
++            }
++        }
++        ctxA = a
++        ctxB = b
++        ctxValid = true
++    }
++
++    /** Natural-log probability of the letter given the current context. */
++    @JvmStatic
++    fun logPrior(letter: Int): Float {
++        val t = table ?: return 0.0f
++        if (letter !in 0..25) return 0.0f
++        val v = t[(ctxA * 27 + ctxB) * 26 + letter].toInt() and 0xFF
++        return -v / 20.0f
++    }
++
++    // ---- learned offsets ----
++    @Volatile private var cachedSource: String? = null
++    @Volatile private var cachedOffsets: Array<FloatArray?> = arrayOfNulls(26)
++
++    @JvmStatic
++    fun parseOffsets(s: String): Array<FloatArray?> {
++        val out = arrayOfNulls<FloatArray>(26)
++        for (part in s.split(';')) {
++            val colon = part.indexOf(':')
++            if (colon != 1) continue
++            val l = letterIndex(part[0].code)
++            val xy = part.substring(2).split(',')
++            if (l < 0 || xy.size != 2) continue
++            val dx = xy[0].toFloatOrNull() ?: continue
++            val dy = xy[1].toFloatOrNull() ?: continue
++            out[l] = floatArrayOf(dx.coerceIn(-MAX_OFFSET, MAX_OFFSET), dy.coerceIn(-MAX_OFFSET, MAX_OFFSET))
++        }
++        return out
++    }
++
++    @JvmStatic
++    fun formatOffsets(offsets: Array<FloatArray?>): String =
++        offsets.withIndex().filter { it.value != null }.joinToString(";") {
++            "${'a' + it.index}:${"%.3f".format(java.util.Locale.ROOT, it.value!![0])},${"%.3f".format(java.util.Locale.ROOT, it.value!![1])}"
++        }
++
++    /** Offset for a key code as (dx, dy) in key-size units, or null. */
++    @JvmStatic
++    fun offsetFor(code: Int): FloatArray? {
++        if (!DataStoreHelper.getSetting(TouchOffsetsEnabled.key, TouchOffsetsEnabled.default)) return null
++        val l = letterIndex(code)
++        if (l < 0) return null
++        val s = DataStoreHelper.getSetting(TouchOffsets.key, TouchOffsets.default)
++        if (s.isEmpty()) return null
++        if (s != cachedSource) {
++            cachedOffsets = parseOffsets(s)
++            cachedSource = s
++        }
++        return cachedOffsets[l]
++    }
++}
++
++/** Records letter taps while the calibration game is running. */
++object TapRecorder {
++    class Tap(val letter: Int, val x: Float, val y: Float, val time: Long)
++
++    @Volatile private var recording = false
++    private val taps = ArrayList<Tap>()
++    // letter -> (centerX, centerY, width, height) in keyboard coordinates.
++    private val geometry = HashMap<Int, FloatArray>()
++    private var lastKeyboard: Keyboard? = null
++
++    @JvmStatic
++    fun isRecording(): Boolean = recording
++
++    @JvmStatic
++    fun record(keyboard: Keyboard?, code: Int, x: Int, y: Int) {
++        if (!recording || keyboard == null || !keyboard.mId.isAlphabetKeyboard()) return
++        val letter = TypingTweaks.letterIndex(code)
++        if (letter < 0) return
++        synchronized(this) {
++            if (keyboard !== lastKeyboard) {
++                lastKeyboard = keyboard
++                for (key in keyboard.sortedKeys) {
++                    val l = TypingTweaks.letterIndex(key.code)
++                    if (l < 0) continue
++                    geometry[l] = floatArrayOf(
++                        key.x + key.width / 2.0f, key.y + key.height / 2.0f,
++                        key.width.toFloat(), key.height.toFloat()
++                    )
++                }
++            }
++            taps.add(Tap(letter, x.toFloat(), y.toFloat(), System.currentTimeMillis()))
++        }
++    }
++
++    @JvmStatic
++    fun start() {
++        synchronized(this) { taps.clear() }
++        recording = true
++    }
++
++    /** Stops recording and returns the taps and key geometry. */
++    @JvmStatic
++    fun stop(): Pair<List<Tap>, Map<Int, FloatArray>> {
++        recording = false
++        synchronized(this) {
++            return Pair(ArrayList(taps), HashMap(geometry))
++        }
++    }
 +}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt b/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt
 index ef230eecb..ec9c914a2 100644
@@ -4037,6 +4722,26 @@ index 000000000..c8c96c408
 +    }
 +    return s
 +}
+diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsNavigator.kt b/java/src/org/futo/inputmethod/latin/uix/settings/SettingsNavigator.kt
+index 135202712..cf054f822 100644
+--- a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsNavigator.kt
++++ b/java/src/org/futo/inputmethod/latin/uix/settings/SettingsNavigator.kt
+@@ -100,6 +100,7 @@ val SettingsMenus = listOf(
+     KeyboardSettingsMenu,
+     NumberRowSettingMenu,
+     TypingSettingsMenu,
++    org.futo.inputmethod.latin.uix.settings.pages.TypingAccuracyMenu,
+     ResizeMenuLite,
+     LongPressMenu,
+     SwipeMenu,
+@@ -186,6 +187,7 @@ fun SettingsNavigator(
+             composable("credits") { CreditsScreen(navController) }
+             composable("exportingcfg") { ExportingMenu(navController) }
+             composable("kasroz") { KASROZMenu() }
++            composable("typingcalibration") { org.futo.inputmethod.latin.uix.settings.pages.TypingCalibrationScreen() }
+             dialog("update") {
+                 UpdateDialog(navController = navController)
+             }
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt b/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt
 index 02c53b9dd..9a2f766ad 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/SettingsUtils.kt
@@ -4574,6 +5279,337 @@ index 54a44ec7d..94c581071 100644
          userSettingDecorationOnly {
              ScreenTitle(stringResource(R.string.swipe_settings_miscellaneous_title))
          },
+diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Typing.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Typing.kt
+index 0218653c2..f7cb46a65 100644
+--- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/Typing.kt
++++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/Typing.kt
+@@ -856,6 +856,12 @@ val TypingSettingsMenu = UserSettingsMenu(
+     title = R.string.typing_settings_title,
+     navPath = "typing", registerNavPath = true,
+     settings = listOf(
++        userSettingNavigationItem(
++            title = R.string.typing_accuracy_title,
++            subtitle = R.string.typing_accuracy_nav_subtitle,
++            style = NavigationItemStyle.Misc,
++            navigateTo = "typingaccuracy"
++        ),
+         UserSetting(
+             name = R.string.typing_settings_auto_space_mode,
+             component = {
+diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/TypingAccuracy.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/TypingAccuracy.kt
+new file mode 100644
+index 000000000..bb98d0280
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/TypingAccuracy.kt
+@@ -0,0 +1,308 @@
++package org.futo.inputmethod.latin.uix.settings.pages
++
++import android.widget.Toast
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateListOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import kotlinx.coroutines.launch
++import org.futo.inputmethod.latin.R
++import org.futo.inputmethod.latin.uix.SettingsTextEdit
++import org.futo.inputmethod.latin.uix.TapRecorder
++import org.futo.inputmethod.latin.uix.TouchOffsets
++import org.futo.inputmethod.latin.uix.TouchOffsetsEnabled
++import org.futo.inputmethod.latin.uix.TwoThumbRollover
++import org.futo.inputmethod.latin.uix.TypingTweaks
++import org.futo.inputmethod.latin.uix.WeightedTouchZones
++import org.futo.inputmethod.latin.uix.setSetting
++import org.futo.inputmethod.latin.uix.settings.NavigationItem
++import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
++import org.futo.inputmethod.latin.uix.settings.ScreenTitle
++import org.futo.inputmethod.latin.uix.settings.ScrollableList
++import org.futo.inputmethod.latin.uix.settings.SettingSlider
++import org.futo.inputmethod.latin.uix.settings.UserSetting
++import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
++import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
++import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
++import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++// ParakeetBoard: typing accuracy settings and the tap calibration game.
++
++val TypingAccuracyMenu = UserSettingsMenu(
++    title = R.string.typing_accuracy_title,
++    navPath = "typingaccuracy", registerNavPath = true,
++    settings = listOf(
++        userSettingToggleDataStore(
++            title = R.string.typing_accuracy_rollover,
++            subtitle = R.string.typing_accuracy_rollover_subtitle,
++            setting = TwoThumbRollover
++        ),
++        UserSetting(
++            name = R.string.typing_accuracy_weighting,
++            subtitle = R.string.typing_accuracy_weighting_subtitle
++        ) {
++            SettingSlider(
++                title = stringResource(R.string.typing_accuracy_weighting),
++                subtitle = stringResource(R.string.typing_accuracy_weighting_subtitle),
++                setting = WeightedTouchZones,
++                range = 0.0f..100.0f,
++                transform = { it.roundToInt() },
++                indicator = { if (it == 0) "Off" else "$it%" },
++            )
++        },
++        userSettingToggleDataStore(
++            title = R.string.typing_accuracy_offsets,
++            subtitle = R.string.typing_accuracy_offsets_subtitle,
++            setting = TouchOffsetsEnabled
++        ),
++        userSettingNavigationItem(
++            title = R.string.typing_accuracy_game,
++            subtitle = R.string.typing_accuracy_game_subtitle,
++            style = NavigationItemStyle.Misc,
++            navigateTo = "typingcalibration"
++        ),
++        UserSetting(name = R.string.typing_accuracy_reset) {
++            val context = LocalContext.current
++            val scope = rememberCoroutineScope()
++            val saved = useDataStoreValue(TouchOffsets)
++            NavigationItem(
++                title = stringResource(R.string.typing_accuracy_reset),
++                subtitle = if (saved.isEmpty()) stringResource(R.string.typing_accuracy_no_offsets)
++                    else describeOffsets(saved),
++                style = NavigationItemStyle.MiscNoArrow,
++                navigate = {
++                    scope.launch {
++                        context.setSetting(TouchOffsets, "")
++                        Toast.makeText(context, R.string.typing_accuracy_reset_done, Toast.LENGTH_SHORT).show()
++                    }
++                }
++            )
++        },
++    )
++)
++
++private fun describeOffsets(s: String): String {
++    val offsets = TypingTweaks.parseOffsets(s)
++    val n = offsets.count { it != null }
++    val present = offsets.filterNotNull()
++    if (present.isEmpty()) return "No offsets saved"
++    val mx = present.map { it[0] }.average()
++    val my = present.map { it[1] }.average()
++    fun dir(v: Double, pos: String, neg: String) =
++        if (abs(v) < 0.02) "centered" else "${(abs(v) * 100).roundToInt()}% ${if (v > 0) pos else neg}"
++    return "$n keys calibrated. Average tap: ${dir(mx, "right", "left")}, ${dir(my, "low", "high")}. Tap to reset."
++}
++
++private val CalibrationSentences = listOf(
++    "the quick brown fox jumps over the lazy dog",
++    "pack my box with five dozen liquor jugs",
++    "patient presents with chest pain and shortness of breath",
++    "how vexingly quick daft zebras jump",
++    "sphinx of black quartz judge my vow",
++    "bedside echo shows normal left ventricular function",
++    "the five boxing wizards jump quickly",
++    "jackdaws love my big sphinx of quartz",
++    "recheck vitals and repeat troponin in three hours",
++    "my girl wove six dozen plaid jackets before she quit",
++    "no acute distress and alert and oriented",
++    "waltz bad nymph for quick jigs vex",
++)
++
++private const val ROUNDS = 6
++
++/** One observed tap: intended letter and its offset from that key's center in key units. */
++private class OffsetSample(val letter: Int, val dx: Float, val dy: Float)
++
++private class RoundResult(val accuracy: Int, val wpm: Int)
++
++/**
++ * Aligns tapped letters to the target's letters (edit distance) and returns
++ * (number of matching letters, samples of tap offset relative to the intended key).
++ */
++private fun analyzeRound(
++    taps: List<TapRecorder.Tap>,
++    geometry: Map<Int, FloatArray>,
++    target: String
++): Pair<Int, List<OffsetSample>> {
++    val t = target.lowercase().filter { it in 'a'..'z' }.map { it - 'a' }
++    val s = taps.map { it.letter }
++    val n = s.size
++    val m = t.size
++    val d = Array(n + 1) { IntArray(m + 1) }
++    for (i in 0..n) d[i][0] = i
++    for (j in 0..m) d[0][j] = j
++    for (i in 1..n) for (j in 1..m) {
++        val sub = d[i - 1][j - 1] + if (s[i - 1] == t[j - 1]) 0 else 1
++        d[i][j] = minOf(sub, d[i - 1][j] + 1, d[i][j - 1] + 1)
++    }
++    var i = n
++    var j = m
++    var matches = 0
++    val samples = ArrayList<OffsetSample>()
++    while (i > 0 && j > 0) {
++        val same = s[i - 1] == t[j - 1]
++        if (d[i][j] == d[i - 1][j - 1] + (if (same) 0 else 1)) {
++            if (same) matches++
++            val g = geometry[t[j - 1]]
++            if (g != null && g[2] > 0 && g[3] > 0) {
++                val tap = taps[i - 1]
++                val dx = (tap.x - g[0]) / g[2]
++                val dy = (tap.y - g[1]) / g[3]
++                // Ignore taps that were nowhere near the intended key.
++                if (abs(dx) <= 1.0f && abs(dy) <= 1.0f) samples.add(OffsetSample(t[j - 1], dx, dy))
++            }
++            i--; j--
++        } else if (d[i][j] == d[i - 1][j] + 1) {
++            i--
++        } else {
++            j--
++        }
++    }
++    return Pair(matches, samples)
++}
++
++/** Per-key mean offsets, shrunk toward the overall mean for keys with few samples. */
++private fun computeOffsets(samples: List<OffsetSample>): Array<FloatArray?> {
++    val out = arrayOfNulls<FloatArray>(26)
++    if (samples.size < 20) return out
++    val gx = samples.map { it.dx }.average().toFloat()
++    val gy = samples.map { it.dy }.average().toFloat()
++    val k = 4.0f
++    for (letter in 0 until 26) {
++        val mine = samples.filter { it.letter == letter }
++        val sx = mine.sumOf { it.dx.toDouble() }.toFloat()
++        val sy = mine.sumOf { it.dy.toDouble() }.toFloat()
++        out[letter] = floatArrayOf((sx + k * gx) / (mine.size + k), (sy + k * gy) / (mine.size + k))
++    }
++    return out
++}
++
++@Composable
++fun TypingCalibrationScreen() {
++    val context = LocalContext.current
++    val scope = rememberCoroutineScope()
++    val sentences = remember { CalibrationSentences.shuffled().take(ROUNDS) }
++    val round = remember { mutableIntStateOf(0) }
++    val text = remember { mutableStateOf("") }
++    val results = remember { mutableStateListOf<RoundResult>() }
++    val samples = remember { ArrayList<OffsetSample>() }
++    val saved = remember { mutableStateOf(false) }
++
++    DisposableEffect(Unit) {
++        TapRecorder.start()
++        onDispose { TapRecorder.stop() }
++    }
++
++    fun finishRound() {
++        val target = sentences[round.intValue]
++        val (taps, geometry) = TapRecorder.stop()
++        val (matches, roundSamples) = analyzeRound(taps, geometry, target)
++        val letters = target.count { it in 'a'..'z' }
++        val accuracy = if (letters == 0) 0 else (100 * matches / maxOf(letters, taps.size))
++        val seconds = if (taps.size >= 2) (taps.last().time - taps.first().time) / 1000.0 else 0.0
++        val wpm = if (seconds > 0.5) ((target.length / 5.0) / (seconds / 60.0)).roundToInt() else 0
++        results.add(RoundResult(accuracy, wpm))
++        samples.addAll(roundSamples)
++        text.value = ""
++        round.intValue += 1
++        if (round.intValue < ROUNDS) TapRecorder.start()
++    }
++
++    LaunchedEffect(text.value) {
++        if (round.intValue < ROUNDS && text.value.length >= sentences[round.intValue].length) {
++            finishRound()
++        }
++    }
++
++    ScrollableList {
++        ScreenTitle(stringResource(R.string.typing_accuracy_game), showBack = true)
++
++        if (round.intValue < ROUNDS) {
++            Column(Modifier.padding(16.dp)) {
++                Text(
++                    "Round ${round.intValue + 1} of $ROUNDS. Type the sentence as fast as you can. " +
++                            "Do not fix mistakes. The next sentence appears when you reach the end.",
++                    style = MaterialTheme.typography.bodyMedium
++                )
++                Spacer(Modifier.height(16.dp))
++                Text(sentences[round.intValue], fontSize = 22.sp, style = MaterialTheme.typography.titleLarge)
++                Spacer(Modifier.height(16.dp))
++                Box {
++                    SettingsTextEdit(text, autocorrect = false, autofocus = true)
++                }
++                results.lastOrNull()?.let {
++                    Spacer(Modifier.height(12.dp))
++                    Text("Last round: ${it.accuracy}% accurate, ${it.wpm} WPM",
++                        style = MaterialTheme.typography.bodyMedium)
++                }
++            }
++            NavigationItem(
++                title = "Skip to next sentence",
++                style = NavigationItemStyle.MiscNoArrow,
++                navigate = { finishRound() }
++            )
++        } else {
++            val avgAcc = results.map { it.accuracy }.average().roundToInt()
++            val avgWpm = results.map { it.wpm }.average().roundToInt()
++            val offsets = remember { computeOffsets(samples) }
++            val enough = offsets.any { it != null }
++            Column(Modifier.padding(16.dp)) {
++                Text("Accuracy $avgAcc%, speed $avgWpm WPM", style = MaterialTheme.typography.titleLarge)
++                Spacer(Modifier.height(8.dp))
++                results.forEachIndexed { idx, r ->
++                    Text("Round ${idx + 1}: ${r.accuracy}%, ${r.wpm} WPM", style = MaterialTheme.typography.bodyMedium)
++                }
++                Spacer(Modifier.height(12.dp))
++                Text(
++                    if (enough) describeOffsets(TypingTweaks.formatOffsets(offsets)).removeSuffix(" Tap to reset.")
++                    else "Not enough taps were recorded to calibrate (${samples.size}, need 20).",
++                    style = MaterialTheme.typography.bodyMedium
++                )
++            }
++            if (enough && !saved.value) {
++                NavigationItem(
++                    title = "Save calibration",
++                    subtitle = "Replaces any earlier calibration",
++                    style = NavigationItemStyle.MiscNoArrow,
++                    navigate = {
++                        scope.launch {
++                            context.setSetting(TouchOffsets, TypingTweaks.formatOffsets(offsets))
++                            saved.value = true
++                            Toast.makeText(context, "Calibration saved", Toast.LENGTH_SHORT).show()
++                        }
++                    }
++                )
++            }
++            NavigationItem(
++                title = "Play again",
++                style = NavigationItemStyle.MiscNoArrow,
++                navigate = {
++                    results.clear()
++                    samples.clear()
++                    saved.value = false
++                    text.value = ""
++                    round.intValue = 0
++                    TapRecorder.start()
++                }
++            )
++        }
++    }
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt
 index 29ac80332..c2904c030 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt
