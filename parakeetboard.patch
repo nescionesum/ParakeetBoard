@@ -1,9 +1,9 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..8c479fd93
+index 000000000..d97282f58
 --- /dev/null
 +++ b/PARAKEETBOARD.md
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,98 @@
 +# ParakeetBoard
 +
 +Personal, non-commercial fork of FUTO Keyboard that adds NVIDIA Parakeet voice input
@@ -50,6 +50,8 @@ index 000000000..8c479fd93
 +  When on, audio is cut at 0.6 s pauses and each phrase is transcribed and inserted while
 +  you keep talking. "new line" / "new paragraph" spoken as a whole phrase insert breaks,
 +  only in this mode.
++- Settings > Voice Input: "Phrase dictation pause" (0.3-2.0 s, default 0.6) and "Keep voice
++  model loaded" (default on; the model is unloaded only at critical memory trim levels).
 +- LLM Cleanup adds saved prompts (shorten, formal, fix medical dictation, clinical note);
 +  existing prompt lists get them once.
 +- APK built for arm64-v8a only.
@@ -2719,10 +2721,10 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..64486fa6a
+index 000000000..855609b0d
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,51 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
@@ -2769,6 +2771,10 @@ index 000000000..64486fa6a
 +    <string name="typing_accuracy_reset" translatable="false">Reset tap calibration</string>
 +    <string name="typing_accuracy_no_offsets" translatable="false">No calibration saved</string>
 +    <string name="typing_accuracy_reset_done" translatable="false">Tap calibration reset</string>
++    <string name="voice_phrase_pause_title" translatable="false">Phrase dictation pause</string>
++    <string name="voice_phrase_pause_subtitle" translatable="false">Silence that ends a phrase. Longer cuts fewer sentences in half; shorter shows text sooner.</string>
++    <string name="voice_keep_model_loaded_title" translatable="false">Keep voice model loaded</string>
++    <string name="voice_keep_model_loaded_subtitle" translatable="false">Faster start after the first use. Uses about 0.6-1 GB of memory; unloaded only when memory is critically low.</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..b502751f8 100644
@@ -3078,7 +3084,7 @@ index 05912dcfe..202726323 100644
          if(usePersonalizedDicts && (forceReloadAllDictionaries || mEmailDictionary == null)) {
              if(mEmailDictionary != null) mEmailDictionary.close();
 diff --git a/java/src/org/futo/inputmethod/latin/LatinIME.kt b/java/src/org/futo/inputmethod/latin/LatinIME.kt
-index 3e933a3a5..6049eb439 100644
+index 3e933a3a5..c6cc3c96b 100644
 --- a/java/src/org/futo/inputmethod/latin/LatinIME.kt
 +++ b/java/src/org/futo/inputmethod/latin/LatinIME.kt
 @@ -392,6 +392,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
@@ -3089,6 +3095,20 @@ index 3e933a3a5..6049eb439 100644
  
          val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
          registerReceiver(unlockReceiver, filter)
+@@ -815,11 +816,13 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
+ 
+     override fun onLowMemory() {
+         super.onLowMemory()
++        org.futo.inputmethod.latin.uix.VoiceModelMemory.lastTrimLevel = 80
+         uixManager.cleanUpPersistentStates()
+     }
+ 
+     override fun onTrimMemory(level: Int) {
+         super.onTrimMemory(level)
++        org.futo.inputmethod.latin.uix.VoiceModelMemory.lastTrimLevel = level
+         uixManager.cleanUpPersistentStates()
+     }
+ 
 diff --git a/java/src/org/futo/inputmethod/latin/MedicalDictionary.kt b/java/src/org/futo/inputmethod/latin/MedicalDictionary.kt
 new file mode 100644
 index 000000000..1cbcf52e7
@@ -3658,7 +3678,7 @@ index 000000000..b8822c6e6
 +    }
 +}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt b/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt
-index ef230eecb..ec9c914a2 100644
+index ef230eecb..7a3030114 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/VoiceInputSettingKeys.kt
 @@ -2,6 +2,7 @@ package org.futo.inputmethod.latin.uix
@@ -3669,7 +3689,7 @@ index ef230eecb..ec9c914a2 100644
  import androidx.datastore.preferences.core.stringSetPreferencesKey
  
  val ENABLE_SOUND = SettingsKey(
-@@ -72,4 +73,16 @@ val USE_PERSONAL_DICT = SettingsKey(
+@@ -72,4 +73,41 @@ val USE_PERSONAL_DICT = SettingsKey(
  val ANIMATE_BUBBLE = SettingsKey(
      key = booleanPreferencesKey("animate_bubble"),
      default = true
@@ -3688,6 +3708,31 @@ index ef230eecb..ec9c914a2 100644
 +    key = booleanPreferencesKey("parakeetboard_voice_phrase_mode"),
 +    default = false
 +)
++
++// ParakeetBoard: silence that ends a phrase in phrase dictation, in milliseconds.
++val VOICE_PHRASE_PAUSE_MS = SettingsKey(
++    key = intPreferencesKey("parakeetboard_voice_phrase_pause_ms"),
++    default = 600
++)
++
++// ParakeetBoard: keep the voice model in memory between uses (unloaded only under critical
++// memory pressure).
++val VOICE_KEEP_MODEL_LOADED = SettingsKey(
++    key = booleanPreferencesKey("parakeetboard_voice_keep_model_loaded"),
++    default = true
++)
++
++object VoiceModelMemory {
++    /** Last level passed to onTrimMemory (80 after onLowMemory). */
++    @Volatile @JvmStatic var lastTrimLevel: Int = 0
++
++    // ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL and TRIM_MEMORY_COMPLETE.
++    private const val RUNNING_CRITICAL = 15
++    private const val COMPLETE = 80
++
++    @JvmStatic
++    fun isCritical(): Boolean = lastTrimLevel == RUNNING_CRITICAL || lastTrimLevel >= COMPLETE
++}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt b/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
 index 75f2f974d..319f73ede 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/actions/Registry.kt
@@ -3710,7 +3755,7 @@ index 75f2f974d..319f73ede 100644
  
  val ActionToId = AllActionsMap.entries.associate { it.value to it.key }
 diff --git a/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt b/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt
-index b518539e3..a6112ec25 100644
+index b518539e3..0b74df690 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/actions/VoiceInputAction.kt
 @@ -1,6 +1,7 @@
@@ -3721,15 +3766,18 @@ index b518539e3..a6112ec25 100644
  import androidx.compose.foundation.clickable
  import androidx.compose.foundation.interaction.MutableInteractionSource
  import androidx.compose.foundation.layout.Box
-@@ -41,6 +42,7 @@ import org.futo.inputmethod.latin.uix.ResourceHelper
+@@ -41,6 +42,10 @@ import org.futo.inputmethod.latin.uix.ResourceHelper
  import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
  import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
  import org.futo.inputmethod.latin.uix.VERBOSE_PROGRESS
 +import org.futo.inputmethod.latin.uix.VOICE_PHRASE_MODE
++import org.futo.inputmethod.latin.uix.VOICE_PHRASE_PAUSE_MS
++import org.futo.inputmethod.latin.uix.VOICE_KEEP_MODEL_LOADED
++import org.futo.inputmethod.latin.uix.VoiceModelMemory
  import org.futo.inputmethod.latin.uix.getSetting
  import org.futo.inputmethod.latin.uix.setSetting
  import org.futo.inputmethod.latin.uix.settings.SettingsActivity
-@@ -77,17 +79,7 @@ val SystemVoiceInputAction = Action(
+@@ -77,17 +82,7 @@ val SystemVoiceInputAction = Action(
  @Composable
  fun NoModelInstalled(locale: Locale) {
      val context = LocalContext.current
@@ -3748,7 +3796,18 @@ index b518539e3..a6112ec25 100644
          Text(
              stringResource(
                  R.string.action_voice_input_no_model_for_language_x_installed,
-@@ -120,6 +112,29 @@ private class VoiceInputActionWindow(
+@@ -104,6 +99,10 @@ class VoiceInputPersistentState(val manager: KeyboardManagerForAction) : Persist
+     val userDictionaryObserver = UserDictionaryObserver(manager.getContext())
+ 
+     override suspend fun cleanUp() {
++        // ParakeetBoard: keep the model loaded unless memory is critically low.
++        if (manager.getContext().getSetting(VOICE_KEEP_MODEL_LOADED) && !VoiceModelMemory.isCritical()) {
++            return
++        }
+         modelManager.cleanUp()
+     }
+ 
+@@ -120,6 +119,29 @@ private class VoiceInputActionWindow(
      val context = manager.getContext()
  
      private var shouldPlaySounds: Boolean = false
@@ -3778,7 +3837,7 @@ index b518539e3..a6112ec25 100644
      private fun loadSettings(): RecognizerViewSettings {
          val enableSound = context.getSetting(ENABLE_SOUND)
          val verboseFeedback = false//context.getSetting(VERBOSE_PROGRESS)
-@@ -130,6 +145,7 @@ private class VoiceInputActionWindow(
+@@ -130,6 +152,7 @@ private class VoiceInputActionWindow(
          val useVAD = context.getSetting(USE_VAD_AUTOSTOP)
          val usePersonalDict = context.getSetting(USE_PERSONAL_DICT)
          val animateBubble = context.getSetting(ANIMATE_BUBBLE)
@@ -3786,17 +3845,18 @@ index b518539e3..a6112ec25 100644
  
          val primaryModel = model
          val languageSpecificModels = mutableMapOf<Language, ModelLoader>()
-@@ -159,7 +175,8 @@ private class VoiceInputActionWindow(
+@@ -159,7 +182,9 @@ private class VoiceInputActionWindow(
                  preferBluetoothMic = useBluetoothAudio,
                  requestAudioFocus = requestAudioFocus,
                  canExpandSpace = canExpandSpace,
 -                useVADAutoStop = useVAD
 +                useVADAutoStop = useVAD,
-+                phraseMode = phraseMode
++                phraseMode = phraseMode,
++                phrasePauseMs = context.getSetting(VOICE_PHRASE_PAUSE_MS)
              )
          )
      }
-@@ -263,18 +280,42 @@ private class VoiceInputActionWindow(
+@@ -263,18 +288,42 @@ private class VoiceInputActionWindow(
          }
      }
  
@@ -3841,7 +3901,7 @@ index b518539e3..a6112ec25 100644
          manager.getLifecycleScope().launch(Dispatchers.Main) {
              val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
              inputTransaction.updatePartial(sanitized)
-@@ -321,4 +362,22 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
+@@ -321,4 +370,22 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
              )
          }
      }
@@ -5611,10 +5671,17 @@ index 000000000..bb98d0280
 +    }
 +}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt
-index 29ac80332..c2904c030 100644
+index 29ac80332..d2a081db7 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt
 +++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/VoiceInput.kt
-@@ -116,6 +116,15 @@ val VoiceInputMenu = UserSettingsMenu(
+@@ -1,5 +1,6 @@
+ package org.futo.inputmethod.latin.uix.settings.pages
+ 
++import kotlin.math.roundToInt
+ import android.view.inputmethod.InputMethodManager
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+@@ -116,6 +117,15 @@ val VoiceInputMenu = UserSettingsMenu(
              }
          },
  
@@ -5630,6 +5697,33 @@ index 29ac80332..c2904c030 100644
          //if(!systemVoiceInput.value) {
          userSettingToggleDataStore(
              title = R.string.voice_input_settings_indication_sounds,
+@@ -123,6 +133,26 @@ val VoiceInputMenu = UserSettingsMenu(
+             setting = ENABLE_SOUND
+         ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+ 
++        // ParakeetBoard: phrase dictation pause and model residency.
++        UserSetting(
++            name = R.string.voice_phrase_pause_title,
++            visibilityCheck = visibilityCheckNotSystemVoiceInput,
++        ) {
++            org.futo.inputmethod.latin.uix.settings.SettingSlider(
++                title = stringResource(R.string.voice_phrase_pause_title),
++                subtitle = stringResource(R.string.voice_phrase_pause_subtitle),
++                setting = org.futo.inputmethod.latin.uix.VOICE_PHRASE_PAUSE_MS,
++                range = 300.0f..2000.0f,
++                transform = { (it / 100.0f).roundToInt() * 100 },
++                indicator = { "%.1f s".format(java.util.Locale.ROOT, it / 1000.0f) },
++            )
++        },
++        userSettingToggleDataStore(
++            title = R.string.voice_keep_model_loaded_title,
++            subtitle = R.string.voice_keep_model_loaded_subtitle,
++            setting = org.futo.inputmethod.latin.uix.VOICE_KEEP_MODEL_LOADED
++        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
++
+         /*
+         userSettingToggleDataStore(
+             title = R.string.voice_input_settings_verbose_progress,
 diff --git a/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt b/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
 index 35528ed5f..cb50e68d2 100644
 --- a/java/src/org/futo/inputmethod/latin/uix/theme/ThemeOptions.kt
@@ -5876,7 +5970,7 @@ index fc8eb252c..9320610f3 100644
  }
 \ No newline at end of file
 diff --git a/voiceinput-shared/src/main/java/org/futo/voiceinput/shared/AudioRecognizer.kt b/voiceinput-shared/src/main/java/org/futo/voiceinput/shared/AudioRecognizer.kt
-index 22e130b09..8b9e942a7 100644
+index 22e130b09..47fbc9a2f 100644
 --- a/voiceinput-shared/src/main/java/org/futo/voiceinput/shared/AudioRecognizer.kt
 +++ b/voiceinput-shared/src/main/java/org/futo/voiceinput/shared/AudioRecognizer.kt
 @@ -23,7 +23,9 @@ import com.konovalov.vad.config.Mode
@@ -5889,23 +5983,27 @@ index 22e130b09..8b9e942a7 100644
  import kotlinx.coroutines.Job
  import kotlinx.coroutines.cancelAndJoin
  import kotlinx.coroutines.launch
-@@ -81,7 +83,9 @@ data class RecordingSettings(
+@@ -81,7 +83,11 @@ data class RecordingSettings(
      val preferBluetoothMic: Boolean,
      val requestAudioFocus: Boolean,
      val canExpandSpace: Boolean,
 -    val useVADAutoStop: Boolean
 +    val useVADAutoStop: Boolean,
 +    // ParakeetBoard: transcribe each phrase at a pause instead of once at the end.
-+    val phraseMode: Boolean = false
++    val phraseMode: Boolean = false,
++    // Silence (ms) that ends a phrase in phrase mode.
++    val phrasePauseMs: Int = 600
  )
  
  data class AudioRecognizerSettings(
-@@ -105,7 +109,14 @@ class AudioRecognizer(
+@@ -105,7 +111,16 @@ class AudioRecognizer(
      private val modelRunner = MultiModelRunner(modelManager)
  
      private val canExpandSpace = settings.recordingConfiguration.canExpandSpace
 -    private val useVAD = settings.recordingConfiguration.useVADAutoStop
 +    private val phraseMode = settings.recordingConfiguration.phraseMode
++    // 30 ms VAD frames.
++    private val phrasePauseFrames = (settings.recordingConfiguration.phrasePauseMs / 30).coerceIn(10, 67)
 +    private val autoStopVAD = settings.recordingConfiguration.useVADAutoStop
 +    // VAD runs for auto-stop and for phrase splitting.
 +    private val useVAD = autoStopVAD || phraseMode
@@ -5916,7 +6014,7 @@ index 22e130b09..8b9e942a7 100644
  
      private var floatSamples: FloatBuffer = FloatBuffer.allocate(16000 * 30)
      private var recorderJob: Job? = null
-@@ -225,6 +236,11 @@ class AudioRecognizer(
+@@ -225,6 +240,11 @@ class AudioRecognizer(
          modelJob?.cancel()
          isRecording = false
  
@@ -5928,7 +6026,7 @@ index 22e130b09..8b9e942a7 100644
          modelRunner.cancelAll()
  
          unfocusAudio()
-@@ -327,6 +343,11 @@ class AudioRecognizer(
+@@ -327,6 +347,11 @@ class AudioRecognizer(
  
          val samples = ShortArray(1600)
  
@@ -5940,7 +6038,7 @@ index 22e130b09..8b9e942a7 100644
          while (isRecording) {
              yield()
              val nRead = recorder.read(samples, 0, 1600, AudioRecord.READ_BLOCKING)
-@@ -335,7 +356,9 @@ class AudioRecognizer(
+@@ -335,7 +360,9 @@ class AudioRecognizer(
  
              var isRunningOutOfSpace = (floatSamples.remaining() < nRead.coerceAtLeast(1600)) && !expandSpaceIfAllowed()
  
@@ -5951,7 +6049,7 @@ index 22e130b09..8b9e942a7 100644
              if (isRunningOutOfSpace || hasNotTalkedRecently) {
                  yield()
                  withContext(Dispatchers.Main) {
-@@ -375,10 +398,11 @@ class AudioRecognizer(
+@@ -375,10 +402,11 @@ class AudioRecognizer(
              }
  
              floatSamples.put(samples.sliceArray(0 until nRead).map { it.toFloat() / Short.MAX_VALUE.toFloat() }.toFloatArray())
@@ -5964,7 +6062,7 @@ index 22e130b09..8b9e942a7 100644
              if (!startSoundPassed) {
                  numConsecutiveSpeech = 0
                  numConsecutiveNonSpeech = 0
-@@ -396,7 +420,7 @@ class AudioRecognizer(
+@@ -396,7 +424,7 @@ class AudioRecognizer(
              }
  
              // Check if mic is blocked
@@ -5973,14 +6071,14 @@ index 22e130b09..8b9e942a7 100644
              if (!anyNoiseAtAll && canMicBeBlocked && blockCheckTimePassed) {
                  isMicBlocked = true
              }
-@@ -416,6 +440,19 @@ class AudioRecognizer(
+@@ -416,6 +444,19 @@ class AudioRecognizer(
                  listener.updateMagnitude(magnitude, state)
              }
  
 +            if (phraseMode && startSoundPassed) {
 +                if (numConsecutiveSpeech > 3) phraseHasSpeech = true
 +                val length = floatSamples.position()
-+                val paused = phraseHasSpeech && numConsecutiveNonSpeech >= PHRASE_PAUSE_FRAMES
++                val paused = phraseHasSpeech && numConsecutiveNonSpeech >= phrasePauseFrames
 +                if ((paused && length >= 16000 / 2) || length >= PHRASE_MAX_SAMPLES) {
 +                    emitPhrase()
 +                    phraseHasSpeech = false
@@ -5993,7 +6091,7 @@ index 22e130b09..8b9e942a7 100644
              // Skip ahead as much as possible, in case we are behind (taking more than
              // 100ms to process 100ms)
              while (true) {
-@@ -511,6 +548,8 @@ class AudioRecognizer(
+@@ -511,6 +552,8 @@ class AudioRecognizer(
  
          listener.recordingStarted(device)
  
@@ -6002,7 +6100,7 @@ index 22e130b09..8b9e942a7 100644
          loadModelJob = lifecycleScope.launch {
              withContext(Dispatchers.Default) {
                  try {
-@@ -551,7 +590,9 @@ class AudioRecognizer(
+@@ -551,7 +594,9 @@ class AudioRecognizer(
          val floatArray = floatSamples.array().sliceArray(0 until floatSamples.position())
  
          yield()
@@ -6013,7 +6111,7 @@ index 22e130b09..8b9e942a7 100644
               modelRunner.run(
                  floatArray,
                  settings.modelRunConfiguration,
-@@ -589,10 +630,75 @@ class AudioRecognizer(
+@@ -589,10 +634,74 @@ class AudioRecognizer(
  
          listener.processing()
  
@@ -6085,7 +6183,6 @@ index 22e130b09..8b9e942a7 100644
 +    }
 +
 +    private companion object {
-+        const val PHRASE_PAUSE_FRAMES = 20 // 30 ms frames: 0.6 s of silence ends a phrase
 +        const val PHRASE_MAX_SAMPLES = 16000 * 25 // force a split after 25 s without a pause
 +    }
  }
