@@ -1,9 +1,9 @@
 diff --git a/PARAKEETBOARD.md b/PARAKEETBOARD.md
 new file mode 100644
-index 000000000..d97282f58
+index 000000000..be9618a20
 --- /dev/null
 +++ b/PARAKEETBOARD.md
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,100 @@
 +# ParakeetBoard
 +
 +Personal, non-commercial fork of FUTO Keyboard that adds NVIDIA Parakeet voice input
@@ -63,6 +63,8 @@ index 000000000..d97282f58
 +    (`res/raw/parakeet_letter_trigrams.bin`, 27x27x26 bytes, -ln(p)*20, built from
 +    SUBTLEX-US word counts via npm `subtlex-word-frequencies`). FUTO's dictionary key
 +    boosting is folded in as a penalty. Off in password and no-autocorrect fields.
++  - Tap dots (`keyboard/internal/TapDotsDrawingPreview.java`): fading rainbow dot at each
++    detected tap, 1 s, adjustable size; drawn on the gesture-preview overlay.
 +  - Tap calibration game: timed sentences, accuracy and WPM, per-key tap offsets (key-size
 +    units, shrunk toward the overall mean) applied before key detection.
 +- Settings > Swipe: trail thickness (10-200%) and trail style (solid theme color,
@@ -2721,10 +2723,10 @@ index 0221813d1..9aeddc58f 100644
      <string name="crash_report_accept">Send Report</string>
 diff --git a/java/res/values/strings-parakeetboard.xml b/java/res/values/strings-parakeetboard.xml
 new file mode 100644
-index 000000000..855609b0d
+index 000000000..f84ed168f
 --- /dev/null
 +++ b/java/res/values/strings-parakeetboard.xml
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,54 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="parakeetboard_modified_by" translatable="false">ParakeetBoard, modified by nescionesum.</string>
@@ -2775,6 +2777,9 @@ index 000000000..855609b0d
 +    <string name="voice_phrase_pause_subtitle" translatable="false">Silence that ends a phrase. Longer cuts fewer sentences in half; shorter shows text sooner.</string>
 +    <string name="voice_keep_model_loaded_title" translatable="false">Keep voice model loaded</string>
 +    <string name="voice_keep_model_loaded_subtitle" translatable="false">Faster start after the first use. Uses about 0.6-1 GB of memory; unloaded only when memory is critically low.</string>
++    <string name="tap_dots_title" translatable="false">Show tap dots</string>
++    <string name="tap_dots_subtitle" translatable="false">A rainbow dot appears where each tap is detected and fades over 1 second</string>
++    <string name="tap_dots_size" translatable="false">Tap dot size</string>
 +</resources>
 diff --git a/java/res/values/strings-uix.xml b/java/res/values/strings-uix.xml
 index a515d6561..b502751f8 100644
@@ -2933,11 +2938,47 @@ index dbfc61ca2..eed3ac98f 100644
      public void updateBoostedCodePoints(@Nullable Set<Integer> validNextCodePoints) {
          mBoostedCodePoints = validNextCodePoints;
      }
+diff --git a/java/src/org/futo/inputmethod/keyboard/MainKeyboardView.java b/java/src/org/futo/inputmethod/keyboard/MainKeyboardView.java
+index 61e4506c9..c00ae80c1 100644
+--- a/java/src/org/futo/inputmethod/keyboard/MainKeyboardView.java
++++ b/java/src/org/futo/inputmethod/keyboard/MainKeyboardView.java
+@@ -150,6 +150,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
+     private final int[] mOriginCoords = CoordinateUtils.newInstance();
+     private final GestureFloatingTextDrawingPreview mGestureFloatingTextDrawingPreview;
+     private final GestureTrailsDrawingPreview mGestureTrailsDrawingPreview;
++    private final org.futo.inputmethod.keyboard.internal.TapDotsDrawingPreview mTapDotsDrawingPreview;
+     private final SlidingKeyInputDrawingPreview mSlidingKeyInputDrawingPreview;
+ 
+     // Key preview
+@@ -260,6 +261,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
+ 
+         mSlidingKeyInputDrawingPreview = new SlidingKeyInputDrawingPreview(mainKeyboardViewAttr, mDrawableProvider);
+         mSlidingKeyInputDrawingPreview.setDrawingView(drawingPreviewPlacerView);
++        mTapDotsDrawingPreview = new org.futo.inputmethod.keyboard.internal.TapDotsDrawingPreview(
++                context.getResources().getDisplayMetrics().density);
++        mTapDotsDrawingPreview.setDrawingView(drawingPreviewPlacerView);
+         mainKeyboardViewAttr.recycle();
+ 
+         mDrawingPreviewPlacerView = drawingPreviewPlacerView;
+@@ -563,6 +567,13 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
+         mGestureFloatingTextDrawingPreview.dismissGestureFloatingPreviewText();
+     }
+ 
++    @Override
++    public void showTapDot(final int x, final int y) {
++        if (!org.futo.inputmethod.latin.uix.TapDotPrefs.enabled()) return;
++        locatePreviewPlacerView();
++        mTapDotsDrawingPreview.addDot(x, y);
++    }
++
+     @Override
+     public void showGestureTrail(@Nonnull final PointerTracker tracker,
+             final boolean showsFloatingPreviewText) {
 diff --git a/java/src/org/futo/inputmethod/keyboard/PointerTracker.java b/java/src/org/futo/inputmethod/keyboard/PointerTracker.java
-index 6469fe1ad..eea1db43c 100644
+index 6469fe1ad..8c4046b85 100644
 --- a/java/src/org/futo/inputmethod/keyboard/PointerTracker.java
 +++ b/java/src/org/futo/inputmethod/keyboard/PointerTracker.java
-@@ -677,6 +677,13 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
+@@ -677,7 +677,17 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
              sPointerTrackerQueue.releaseAllPointers(eventTime);
          }
          sPointerTrackerQueue.add(this);
@@ -2949,9 +2990,13 @@ index 6469fe1ad..eea1db43c 100644
 +            sPointerTrackerQueue.releaseAllPointersOlderThan(this, eventTime);
 +        }
          onDownEventInternal(x, y, eventTime);
++        if (key != null) {
++            sDrawingProxy.showTapDot(x, y);
++        }
  
          if (!sGestureEnabler.shouldHandleGesture()) {
-@@ -1192,6 +1199,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
+             return;
+@@ -1192,6 +1202,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                  && (currentKey.getCode() == currentRepeatingKeyCode) && !isInDraggingFinger) {
              return;
          }
@@ -2962,6 +3007,20 @@ index 6469fe1ad..eea1db43c 100644
          detectAndSendKey(currentKey, mKeyX, mKeyY, eventTime);
          if (isInSlidingKeyInput) {
              callListenerOnFinishSlidingInput();
+diff --git a/java/src/org/futo/inputmethod/keyboard/internal/DrawingProxy.java b/java/src/org/futo/inputmethod/keyboard/internal/DrawingProxy.java
+index 2dec7ac7f..4e5d3cfad 100644
+--- a/java/src/org/futo/inputmethod/keyboard/internal/DrawingProxy.java
++++ b/java/src/org/futo/inputmethod/keyboard/internal/DrawingProxy.java
+@@ -24,6 +24,9 @@ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+ 
+ public interface DrawingProxy {
++    /** ParakeetBoard: show a tap dot at keyboard-view coordinates. */
++    default void showTapDot(int x, int y) {}
++
+     /**
+      * Called when a key is being pressed.
+      * @param key the {@link Key} that is being pressed.
 diff --git a/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java b/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java
 index 5478df689..e84771c34 100644
 --- a/java/src/org/futo/inputmethod/keyboard/internal/GestureTrailDrawingPoints.java
@@ -3025,6 +3084,128 @@ index 5478df689..e84771c34 100644
                          canvas.drawPath(path, paint);
                      }
                  }
+diff --git a/java/src/org/futo/inputmethod/keyboard/internal/TapDotsDrawingPreview.java b/java/src/org/futo/inputmethod/keyboard/internal/TapDotsDrawingPreview.java
+new file mode 100644
+index 000000000..8dd8b19ac
+--- /dev/null
++++ b/java/src/org/futo/inputmethod/keyboard/internal/TapDotsDrawingPreview.java
+@@ -0,0 +1,116 @@
++package org.futo.inputmethod.keyboard.internal;
++
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Paint;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.SystemClock;
++
++import org.futo.inputmethod.keyboard.PointerTracker;
++import org.futo.inputmethod.latin.uix.TapDotPrefs;
++
++import java.util.ArrayList;
++
++import javax.annotation.Nonnull;
++
++/**
++ * ParakeetBoard: draws a fading rainbow dot where each key tap was detected.
++ */
++public final class TapDotsDrawingPreview extends AbstractDrawingPreview {
++    private static final long LIFETIME_MS = 1000;
++    private static final int MAX_DOTS = 40;
++    private static final int MAX_ALPHA = 190;
++    private static final long FRAME_MS = 16;
++
++    private static final class Dot {
++        final float x, y;
++        final int color;
++        final long time;
++
++        Dot(final float x, final float y, final int color, final long time) {
++            this.x = x;
++            this.y = y;
++            this.color = color;
++            this.time = time;
++        }
++    }
++
++    private final ArrayList<Dot> mDots = new ArrayList<>();
++    private final Paint mPaint = new Paint();
++    private final float mDensity;
++    private final float[] mHsv = new float[] { 0.0f, 0.85f, 1.0f };
++    private float mHue = 0.0f;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private boolean mAnimating = false;
++
++    private final Runnable mFrame = new Runnable() {
++        @Override
++        public void run() {
++            invalidateDrawingView();
++            synchronized (mDots) {
++                if (mDots.isEmpty()) {
++                    mAnimating = false;
++                    return;
++                }
++            }
++            mHandler.postDelayed(this, FRAME_MS);
++        }
++    };
++
++    public TapDotsDrawingPreview(final float density) {
++        mDensity = density;
++        mPaint.setAntiAlias(true);
++        mPaint.setStyle(Paint.Style.FILL);
++        setPreviewEnabled(true);
++    }
++
++    /** Adds a dot at the given keyboard-view coordinates, if the feature is on. */
++    public void addDot(final int x, final int y) {
++        if (!TapDotPrefs.enabled()) return;
++        mHue = (mHue + 47.0f) % 360.0f;
++        mHsv[0] = mHue;
++        final Dot dot = new Dot(x, y, Color.HSVToColor(mHsv), SystemClock.uptimeMillis());
++        synchronized (mDots) {
++            if (mDots.size() >= MAX_DOTS) mDots.remove(0);
++            mDots.add(dot);
++        }
++        if (!mAnimating) {
++            mAnimating = true;
++            mHandler.post(mFrame);
++        }
++    }
++
++    @Override
++    public void onDeallocateMemory() {
++        synchronized (mDots) {
++            mDots.clear();
++        }
++    }
++
++    @Override
++    public void drawPreview(@Nonnull final Canvas canvas) {
++        if (!isPreviewEnabled()) return;
++        final long now = SystemClock.uptimeMillis();
++        final float radius = TapDotPrefs.sizeDp() * mDensity / 2.0f;
++        synchronized (mDots) {
++            for (int i = mDots.size() - 1; i >= 0; i--) {
++                final Dot dot = mDots.get(i);
++                final long age = now - dot.time;
++                if (age >= LIFETIME_MS) {
++                    mDots.remove(i);
++                    continue;
++                }
++                final float life = 1.0f - (float) age / LIFETIME_MS;
++                mPaint.setColor(dot.color);
++                mPaint.setAlpha((int) (MAX_ALPHA * life));
++                canvas.drawCircle(dot.x, dot.y, radius, mPaint);
++            }
++        }
++    }
++
++    @Override
++    public void setPreviewPosition(@Nonnull final PointerTracker tracker) {
++        // Dots are added with addDot().
++    }
++}
 diff --git a/java/src/org/futo/inputmethod/latin/Dictionary.java b/java/src/org/futo/inputmethod/latin/Dictionary.java
 index da45b1928..6ca67ff81 100644
 --- a/java/src/org/futo/inputmethod/latin/Dictionary.java
@@ -3456,10 +3637,10 @@ index a65f0f7c9..589203952 100644
  
 diff --git a/java/src/org/futo/inputmethod/latin/uix/SwipeTrailSettings.kt b/java/src/org/futo/inputmethod/latin/uix/SwipeTrailSettings.kt
 new file mode 100644
-index 000000000..3ac3ad9ba
+index 000000000..c8fda0ccb
 --- /dev/null
 +++ b/java/src/org/futo/inputmethod/latin/uix/SwipeTrailSettings.kt
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,36 @@
 +package org.futo.inputmethod.latin.uix
 +
 +import androidx.datastore.preferences.core.intPreferencesKey
@@ -3483,6 +3664,18 @@ index 000000000..3ac3ad9ba
 +
 +    @JvmStatic
 +    fun style(): Int = DataStoreHelper.getSetting(SwipeTrailStyle.key, SwipeTrailStyle.default)
++}
++
++// ParakeetBoard: fading rainbow dot where each tap is detected.
++val TapDotsEnabled = SettingsKey(androidx.datastore.preferences.core.booleanPreferencesKey("parakeetboard_tap_dots"), false)
++val TapDotSize = SettingsKey(intPreferencesKey("parakeetboard_tap_dot_size_dp"), 14)
++
++object TapDotPrefs {
++    @JvmStatic
++    fun enabled(): Boolean = DataStoreHelper.getSetting(TapDotsEnabled.key, TapDotsEnabled.default)
++
++    @JvmStatic
++    fun sizeDp(): Int = DataStoreHelper.getSetting(TapDotSize.key, TapDotSize.default).coerceIn(4, 48)
 +}
 diff --git a/java/src/org/futo/inputmethod/latin/uix/TypingTweaks.kt b/java/src/org/futo/inputmethod/latin/uix/TypingTweaks.kt
 new file mode 100644
@@ -5358,10 +5551,10 @@ index 0218653c2..f7cb46a65 100644
              component = {
 diff --git a/java/src/org/futo/inputmethod/latin/uix/settings/pages/TypingAccuracy.kt b/java/src/org/futo/inputmethod/latin/uix/settings/pages/TypingAccuracy.kt
 new file mode 100644
-index 000000000..bb98d0280
+index 000000000..331ab828a
 --- /dev/null
 +++ b/java/src/org/futo/inputmethod/latin/uix/settings/pages/TypingAccuracy.kt
-@@ -0,0 +1,308 @@
+@@ -0,0 +1,325 @@
 +package org.futo.inputmethod.latin.uix.settings.pages
 +
 +import android.widget.Toast
@@ -5437,6 +5630,23 @@ index 000000000..bb98d0280
 +            subtitle = R.string.typing_accuracy_offsets_subtitle,
 +            setting = TouchOffsetsEnabled
 +        ),
++        userSettingToggleDataStore(
++            title = R.string.tap_dots_title,
++            subtitle = R.string.tap_dots_subtitle,
++            setting = org.futo.inputmethod.latin.uix.TapDotsEnabled
++        ),
++        UserSetting(
++            name = R.string.tap_dots_size,
++            visibilityCheck = { useDataStoreValue(org.futo.inputmethod.latin.uix.TapDotsEnabled) }
++        ) {
++            SettingSlider(
++                title = stringResource(R.string.tap_dots_size),
++                setting = org.futo.inputmethod.latin.uix.TapDotSize,
++                range = 4.0f..48.0f,
++                transform = { it.roundToInt() },
++                indicator = { "$it dp" },
++            )
++        },
 +        userSettingNavigationItem(
 +            title = R.string.typing_accuracy_game,
 +            subtitle = R.string.typing_accuracy_game_subtitle,
